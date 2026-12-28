@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self';script-src 'self';img-src https: 'self' data:;style-src 'self' 'unsafe-inline';connect-src https: http:;worker-src blob:;media-src blob: https: http:;frame-src 'none';object-src 'none';base-uri 'none';form-action 'none'">
+<title>拾映</title><link rel="icon" type="image/svg+xml" href="logo.svg"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header id="bar">
+<button id="home" title="首页" aria-label="首页"><i class="logo"></i><b>拾映</b></button>
+<button id="back" hidden>‹ 返回片库</button>
+<input id="address" type="search" placeholder="搜索片名" aria-label="搜索片名" autocapitalize="none">
+<button id="go" class="primary">搜索</button>
+<button id="showHistory" title="观看历史" aria-label="观看历史"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6M12 7v5l3.5 2"/></svg><span>历史</span></button>
+<button id="settings" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5 10.2 2h3.6l.7 2.5 2.7 1.6 2.5-.7 1.8 3.2-1.8 1.8v3.2l1.8 1.8-1.8 3.2-2.5-.7-2.7 1.6-.7 2.5h-3.6l-.7-2.5-2.7-1.6-2.5.7-1.8-3.2 1.8-1.8v-3.2L2.5 8.6l1.8-3.2 2.5.7z"/><circle cx="12" cy="12" r="3.5"/></svg><span>设置</span></button>
+</header>
+<main id="start">
+<div id="platforms" class="rail"></div>
+<div class="flex toolbar"><div id="channels" class="rail"></div>
+<div class="tools"><button id="reload" title="刷新片库" aria-label="刷新片库">↻ <span>刷新</span></button><button id="official">浏览官网 ↗</button></div></div>
+<div class="flex" id="webTools" hidden><div class="tools"><button id="webBack">‹ 网页后退</button><button id="webReload">↻ 刷新网页</button></div></div>
+<div id="facets" hidden></div>
+<div class="flex caption"><h2 id="heading">搜索结果</h2><div class="tools"><button id="again">↻ 重新搜索</button></div></div>
+<p id="notice"></p><div id="grid"></div>
+<button id="more" hidden>加载更多</button></main>
+<main id="player" hidden>
+<div id="watch">
+<div class="screen" id="screen" tabindex="0" role="region" aria-label="视频播放器">
+<video id="video" playsinline></video><div id="message"></div>
+<div id="levelHud" hidden>
+ <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></svg>
+ <div><i></i></div><output></output>
+</div>
+<div id="overlay">
+<button id="exitFull" title="退出全屏" aria-label="退出全屏"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+<div id="transport">
+ <div class="control-row">
+  <button id="prev" title="上一集" aria-label="上一集" hidden><svg viewBox="0 0 24 24"><path class="solid" d="M20 4v16L8 12zM7 4H4v16h3z"/></svg></button>
+  <button id="togglePlay" title="播放" aria-label="播放"><svg viewBox="0 0 24 24"><path class="solid" d="M6 3v18l15-9z"/></svg></button>
+  <button id="next" title="下一集" aria-label="下一集" hidden><svg viewBox="0 0 24 24"><path class="solid" d="M4 4v16l12-8zM17 4h3v16h-3z"/></svg></button>
+  <span id="clock"><span id="elapsed">0:00</span><span id="duration"></span></span>
+  <div class="auto-next" id="localNext"><span>自动下一集</span><input type="checkbox" id="autoNext" aria-label="自动下一集" title="自动下一集"></div>
+  <button id="pick" aria-controls="episodePanel" aria-expanded="false" hidden>选集</button>
+  <button id="sound" title="音量" aria-label="音量" aria-controls="soundPanel" aria-expanded="false"><svg viewBox="0 0 24 24"><path class="solid" d="M2 9h5l6-5v16l-6-5H2z"/><path d="M16 9q3 3 0 6M19 5q6 7 0 14"/></svg></button>
+  <button id="expand" title="全屏" aria-label="全屏"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></svg></button>
+  <button id="morePlay" title="更多播放设置" aria-label="更多播放设置" aria-controls="speedPanel" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></button>
+ </div>
+ <input id="timeline" type="range" min="0" max="1" value="0" step="any" aria-label="播放进度">
+</div>
+<div class="popup" id="episodePanel" hidden>
+ <div class="flex"><strong id="episodeCount"></strong><button id="dismiss" aria-label="关闭选集">×</button></div>
+ <div id="episodeGrid"></div>
+</div>
+<div class="popup" id="soundPanel" hidden>
+ <button id="mute" aria-label="静音"></button>
+ <input type="range" id="level" min="0" max="100" aria-label="播放器音量">
+ <output id="percent" for="level"></output>
+</div>
+<div class="popup" id="speedPanel" hidden>
+ <div class="play-actions">
+  <button id="castButton" hidden title="DLNA 投屏"><svg viewBox="0 0 24 24"><path d="M3 8V5h18v14h-5M3 11a8 8 0 0 1 8 8M3 15a4 4 0 0 1 4 4M3 19h.1"/></svg></button>
+  <button id="pip"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path class="solid" d="M11 11h8v6h-8z"/></svg>画中画</button>
+ </div>
+ <div id="speeds" aria-label="播放速度"></div>
+</div>
+</div>
+<div id="castRemote" hidden>
+ <div class="cast-top">
+  <button id="castBack" aria-label="返回"><svg viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></svg></button>
+  <strong id="castHeading"></strong>
+  <button id="castStop" title="结束投屏" aria-label="结束投屏"><svg viewBox="0 0 24 24"><path d="M12 2v9M6.8 5.2a9 9 0 1 0 10.4 0"/></svg></button>
+ </div>
+ <div class="remote-body">
+  <svg class="cast-display" viewBox="0 0 80 64" aria-hidden="true">
+   <rect x="7" y="6" width="66" height="44" rx="6" fill="#5be1bf" fill-opacity=".07"/>
+   <path d="M7 22V12a6 6 0 0 1 6-6h54a6 6 0 0 1 6 6v32a6 6 0 0 1-6 6H37M40 50v8m-9 0h18"/>
+   <path d="M7 30a20 20 0 0 1 20 20M7 39a11 11 0 0 1 11 11" stroke="#5be1bf"/>
+   <circle cx="8" cy="49" r="3" fill="#5be1bf" stroke="none"/>
+  </svg>
+  <strong id="castName"></strong>
+  <div class="cast-options">
+   <button id="castChange">换设备<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+   <div class="auto-next"><span id="castAutoNextLabel">自动下一集</span><input type="checkbox" id="castAutoNext" aria-labelledby="castAutoNextLabel"></div>
+   <button id="castMore">更多设置</button>
+  </div>
+  <span id="castStatus" role="status"></span>
+  <div class="cast-settings">
+   <div>剩余时间<strong id="castRemaining"></strong></div>
+   <div>播放状态<strong id="castMode"></strong></div>
+  </div>
+  <div class="remote-actions">
+   <button id="castPrev" aria-label="上一集"><svg viewBox="0 0 24 24"><path d="M6 5v14m13-14L9 12l10 7z"/></svg></button>
+   <button id="castRewind" aria-label="快退 10 秒"><svg viewBox="0 0 32 32"><path d="M7 8a12 12 0 1 1-3 8M7 2v6h6"/><text x="16" y="20">10</text></svg></button>
+   <button id="castToggle" aria-label="暂停"><svg viewBox="0 0 32 32"><path d="M8 5v22M24 5v22"/></svg></button>
+   <button id="castForward" aria-label="快进 10 秒"><svg viewBox="0 0 32 32"><path d="M25 8a12 12 0 1 0 3 8M25 2v6h-6"/><text x="16" y="20">10</text></svg></button>
+   <button id="castNext" aria-label="下一集"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+  </div>
+  <div class="cast-timeline"><span id="castTime"></span><input id="castRange" type="range" min="0" step="1" value="0" aria-label="投屏进度"><span id="castDuration"></span></div>
+ </div>
+</div></div>
+<dialog id="castFull" aria-label="投屏控制"></dialog>
+<dialog id="castDialog" aria-labelledby="castTitle">
+ <div class="cast-top"><h2 id="castTitle">投屏</h2>
+  <button id="castRefresh" aria-label="重新搜索"><svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7m1-13v6h-6"/></svg></button>
+  <button id="castClose" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></svg></button>
+ </div>
+ <div id="castLoading"></div>
+ <small id="castScanStatus" role="status"></small>
+ <div id="castList"></div>
+</dialog>
+<template id="castDevice"><button><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M7 21h10"/></svg><span><strong></strong><small></small></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></template>
+<section id="info">
+<div class="flex"><h2 id="title">正在解析</h2></div>
+<p id="hint" aria-live="polite"></p>
+<h3 id="epTitle"></h3><div id="episodes"></div></section>
+</div>
+<aside id="routes"><div class="flex"><h2>播放线路</h2><button id="retry">重新检测</button></div>
+<p id="progress"></p><div id="groups"></div>
+<div id="unavailable"></div></aside></main>
+<dialog id="historyDialog" aria-labelledby="historyTitle">
+<div class="flex history-top">
+ <h2 id="historyTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6M12 7v5l3.5 2"/></svg>观看历史</h2>
+ <span id="historyTotal"></span>
+ <button id="historyManage">批量管理</button>
+ <button id="historyClose" aria-label="关闭观看历史" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div>
+<div id="historyFilters">
+ <div id="historyTabs" role="group" aria-label="观看状态">
+  <button data-state="all">全部</button><button data-state="unfinished">未看完</button><button data-state="complete">已看完</button>
+ </div>
+ <select id="historyPlatform" aria-label="筛选平台"></select>
+ <div class="history-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+ <input id="historySearch" type="search" placeholder="搜索片名或集数" aria-label="搜索片名或集数" autocomplete="off"></div>
+</div>
+<div class="flex" id="historyActions" hidden>
+ <button id="historyAll">全选</button><span id="historyCount" aria-live="polite"></span>
+ <button id="historyDelete" disabled>删除所选</button>
+</div>
+<div id="historyScroll">
+ <div id="historyList"></div>
+ <div id="historyEmpty" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6M12 7v5l3.5 2"/></svg>
+  <strong id="historyEmptyText"></strong><button id="historyReset">清除筛选</button>
+ </div>
+</div>
+<div id="historyPager" hidden>
+ <span id="historyRange"></span>
+ <button id="historyPrev" aria-label="上一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+ <select id="historyPage" aria-label="跳转页码"></select>
+ <button id="historyNext" aria-label="下一页"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<small id="historyStatus" role="status"></small>
+</dialog>
+<template id="historyTrash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M9 6V3h6v3m-9 0 1 14h10l1-14m-8 4v6m4-6v6"/></svg></template>
+<dialog id="historyConfirm" aria-labelledby="historyQuestion">
+<h2 id="historyQuestion"></h2><small>仅移除本机观看记录和播放进度。</small>
+<div class="actions"><button id="historyCancel" autofocus>取消</button><button id="historyAccept">确认删除</button></div>
+</dialog>
+<dialog id="panel" aria-labelledby="settingsTitle">
+<div class="flex settings-top">
+ <h2 id="settingsTitle"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>播放设置</h2>
+ <button id="closeSettings" aria-label="关闭设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+</div>
+<div id="settingsBody">
+ <section class="settings-group">
+  <div class="check-row">
+   <div><strong id="parallelText">并行检测与自动切换</strong><small id="parallelHint">向预置站和自定义站同时发送片名或播放页链接</small></div>
+   <input type="checkbox" id="parallel" aria-labelledby="parallelText" aria-describedby="parallelHint">
+  </div>
+  <div class="flex probe-limit">
+   <div><strong id="probeLimitText">线路并发数</strong><small id="probeLimitHint">所有解析站共用。数值越大，检测时占用的带宽越多。</small></div>
+   <select id="probeLimit" aria-labelledby="probeLimitText" aria-describedby="probeLimitHint"></select>
+  </div>
+  <label class="default-row">默认解析站<select id="presets"></select></label>
+  <details id="presetManager">
+   <summary>内置解析站<span id="builtinCount"></span></summary>
+   <div id="builtinList"></div>
+  </details>
+ </section>
+ <section class="settings-group" aria-labelledby="customTitle">
+  <div class="flex" id="customHeading">
+   <h3 id="customTitle">自定义解析站<span id="stationCount"></span></h3>
+   <button id="addStation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="addText">添加</span></button>
+  </div>
+  <small id="stationHint">可添加多个返回视频直链的 JSON 接口</small>
+  <div id="stationEditor" hidden>
+   <div class="editor-fields">
+    <label>站点名称<input id="stationName" maxlength="36" placeholder="留空使用域名" autocomplete="off"></label>
+    <label>接口类型<select id="type"><option value="json">JSON 直链</option><option value="auto">自动识别</option></select></label>
+    <label class="prefix-field">接口地址<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
+   </div>
+   <small id="prefixHint">使用 HTTPS 地址。默认在末尾追加播放页链接，需要编码时用 <code>{url}</code> 占位。</small>
+   <small id="stationError" role="alert" hidden></small>
+   <div class="flex editor-tools">
+    <div><input type="checkbox" id="asDefault" aria-labelledby="defaultText"><span id="defaultText">设为默认站</span></div>
+    <button id="discardStation">取消编辑</button>
+   </div>
+  </div>
+  <div id="customList"></div>
+ </section>
+ <section class="settings-group" id="portable" hidden>
+  <div class="flex"><h3>便携存储</h3><button id="clearCache">清理缓存</button></div>
+  <small>数据存于程序旁的 Data 文件夹。清缓存会保留设置、历史和登录状态。</small>
+  <small id="cacheStatus" role="status"></small>
+ </section>
+</div>
+<div class="actions">
+ <button id="reset">恢复默认</button><button id="cancel">取消</button><button id="save" class="primary">保存</button>
+</div>
+</dialog>
+<div id="toast" hidden></div>
+<script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
+</body></html>

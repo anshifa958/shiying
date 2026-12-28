@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+ <defs>
+  <linearGradient id="tile" gradientUnits="userSpaceOnUse" x1="17" y1="1" x2="78" y2="108">
+   <stop stop-color="#1d4051"/><stop offset=".48" stop-color="#102335"/><stop offset="1" stop-color="#10162e"/>
+  </linearGradient>
+  <linearGradient id="left" gradientUnits="userSpaceOnUse" x1="31" y1="22" x2="38" y2="86">
+   <stop stop-color="#ccfff0"/><stop offset=".36" stop-color="#67ffca"/><stop offset="1" stop-color="#00c695"/>
+  </linearGradient>
+  <linearGradient id="top" gradientUnits="userSpaceOnUse" x1="41" y1="37" x2="76" y2="38">
+   <stop stop-color="#12b19c"/><stop offset=".58" stop-color="#29ecc3"/><stop offset="1" stop-color="#13daba"/>
+  </linearGradient>
+  <linearGradient id="bottom" gradientUnits="userSpaceOnUse" x1="41" y1="93" x2="68" y2="43">
+   <stop stop-color="#4475ff"/><stop offset=".5" stop-color="#2acbff"/><stop offset="1" stop-color="#69fff4"/>
+  </linearGradient>
+ </defs>
+ <rect width="108" height="108" rx="25" fill="url(#tile)"/>
+ <rect x=".7" y=".7" width="106.6" height="106.6" rx="24.3" stroke="#c1faff" stroke-opacity=".13" stroke-width="1.4" fill="none"/>
+ <path fill="url(#top)" d="M25 33 C25 21 35 16 46 22 L81 42 C92 48.4 92 59.5 81 66 L72 71.2 C78 64 71 58.1 64 54 L38.5 39.1Z"/>
+ <path fill="url(#left)" d="M25 74 V33 C25 21 35 16 46 22 L55 27.2 C47 25.2 41.5 31 41.5 40.8 V76 L33 86Z"/>
+ <path fill="url(#bottom)" d="M25 61 C25 71.8 32.6 72.2 42 66.8 L71.6 49.7 C77.6 46.2 77.1 40 69.5 35.43 L81 42 C92 48.4 92 59.5 81 66 L46 86 C35 92.4 25 87 25 74Z"/>
+ <path fill="#edfff9" d="M79.7 15.4Q80 14.1 80.4 15.4C81.8 21.9 83.7 23.9 90.6 25.6Q92 26 90.6 26.4C84 27.9 81.7 30 80.4 36.6Q80 38 79.6 36.6C78.1 30.1 76 28 69.4 26.4Q68 26 69.4 25.6C76 24.1 78.1 22 79.7 15.4Z"/>
+</svg>

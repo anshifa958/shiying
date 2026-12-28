@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' version '9.1.0' }
+android {
+ namespace = 'cn.jiexi.browser'
+ compileSdk = 37
+ compileSdkMinor = 0
+ defaultConfig {
+  applicationId = 'cn.jiexi.browser'
+  minSdk = 26
+  targetSdk = 36
+  versionCode = 5
+  versionName = '0.5'
+ }
+ sourceSets.main.assets.srcDirs = ['../../ui']
+}

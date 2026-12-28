@@ -1,0 +1,82 @@
+name: Build ShiYing
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test UI logic and DLNA
+        run: |
+          node --test tests/*.test.js
+          javac --release 17 -encoding UTF-8 -sourcepath android/app/src/main/java -d "$RUNNER_TEMP/classes" tests/RendererTest.java
+          java -cp "$RUNNER_TEMP/classes" cn.jiexi.browser.RendererTest
+      - name: Prepare player assets
+        shell: pwsh
+        run: ./build.ps1 -AssetsOnly
+      - name: Build unsigned APK
+        working-directory: android
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.0' 'build-tools;36.0.0'
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          ./gradlew --no-daemon --console=plain :app:assembleRelease
+          zipalign -f -P 16 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+      - name: Sign APK and check installed app identity
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SY_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SY_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Missing SY_KEYSTORE_BASE64}"
+          : "${KEYSTORE_PASSWORD:?Missing SY_KEYSTORE_PASSWORD}"
+          export PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH"
+          umask 077
+          store=$(mktemp "$RUNNER_TEMP/shiying.XXXXXXXX")
+          trap 'rm -f -- "$store"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$store"
+          unset KEYSTORE_BASE64
+          apksigner sign --ks "$store" --ks-key-alias androiddebugkey \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD \
+            --v4-signing-enabled false --out ShiYing.apk "$RUNNER_TEMP/aligned.apk"
+          unset KEYSTORE_PASSWORD
+          apksigner verify --print-certs ShiYing.apk > "$RUNNER_TEMP/cert.txt"
+          grep -Fxq 'Signer #1 certificate SHA-256 digest: adbe7ca675a5bf99525cdf74253501b14af88234d2a2913cec6ae36cde474307' "$RUNNER_TEMP/cert.txt"
+          aapt2 dump badging ShiYing.apk > "$RUNNER_TEMP/badging.txt"
+          grep -q "^package: name='cn\.jiexi\.browser' " "$RUNNER_TEMP/badging.txt"
+          sha256sum ShiYing.apk >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ShiYing.apk
+          archive: false
+          if-no-files-found: error
+
+  windows:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build portable Windows app
+        run: ./build.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: dist/ShiYing-Windows-x64.zip
+          archive: false
+          if-no-files-found: error

@@ -1,0 +1,307 @@
+'use strict'
+// Keep the video, its controls and the episode panel in the same fullscreen element.
+function bindPlayer(screen,video){
+ const doc=screen.ownerDocument
+ const get=id=>doc.getElementById(id)
+ const bar=get('transport'),seek=get('timeline')
+ const prev=get('prev'),next=get('next'),pick=get('pick'),grid=get('episodeGrid'),exit=get('exitFull')
+ const system=!!window.Native?.supportsSystemLevels?.()
+ let timer,menu,overBar=false,dragging=false,touch=false,wasIdle=false
+ let tap=null
+ function cancelTap(){
+  if(tap)clearTimeout(tap.timer)
+  tap=null
+ }
+ function idle(manual=false){
+  clearTimeout(timer)
+  if(menu||(!manual&&video.paused)||video.ended||video.seeking||dragging||overBar)return
+  screen.classList.add('controls-idle')
+ }
+ function wake(){
+  clearTimeout(timer)
+  screen.classList.remove('controls-idle')
+  if(!video.paused&&!menu)timer=setTimeout(idle,2600)
+ }
+ function closeMenu(){
+  if(!menu)return false
+  menu.setAttribute('aria-expanded','false')
+  get(menu.getAttribute('aria-controls')).hidden=true
+  menu=null
+  wake()
+  return true
+ }
+ function showCurrent(){
+  const item=grid.querySelector('.active')
+  grid.scrollTop=item?item.offsetTop-(grid.clientHeight-item.offsetHeight)/2:0
+ }
+ for(const button of [pick,get('sound'),get('morePlay')]){
+  button.onclick=()=>{
+   const same=menu===button
+   closeMenu()
+   if(same)return
+   menu=button
+   button.setAttribute('aria-expanded','true')
+   get(button.getAttribute('aria-controls')).hidden=false
+   wake()
+   if(button===pick)showCurrent()
+  }
+ }
+ get('dismiss').onclick=closeMenu
+ doc.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'||e.target!==video||!e.isPrimary)cancelTap()
+  if(menu&&!screen.contains(e.target))closeMenu()
+ },true)
+ screen.addEventListener('pointermove',e=>{
+  if(e.pointerType==='touch')return
+  overBar=bar.contains(e.target)||exit.contains(e.target)
+  wake()
+ })
+ screen.addEventListener('pointerleave',e=>{
+  if(e.pointerType==='touch')return
+  overBar=false
+  wake()
+ })
+ screen.addEventListener('pointerdown',e=>{
+  touch=e.pointerType==='touch'
+  wasIdle=screen.classList.contains('controls-idle')
+  dragging=true
+  if(touch)overBar=false
+  if(e.target!==video)wake()
+ })
+ function release(){
+  if(!dragging)return
+  dragging=false
+  if(!screen.classList.contains('controls-idle'))wake()
+ }
+ doc.addEventListener('pointerup',release,true)
+ doc.addEventListener('pointercancel',release,true)
+ doc.addEventListener('pointercancel',cancelTap,true)
+ let gesture=null,gestureId=0,swiped=false,hideHud
+ function endGesture(){
+  if(gesture?.side){
+   send('levelEnd',gesture.side,0,gesture.id)
+   hideHud=setTimeout(()=>get('levelHud').hidden=true,450)
+  }
+  gesture=null
+ }
+ function restoreLevels(){
+  if(!system)return
+  endGesture()
+  get('levelHud').hidden=true
+  send('levelRestore')
+ }
+ if(system){
+  screen.classList.add('system-levels')
+  const cast=get('castButton')
+  cast.setAttribute('aria-label','投屏')
+  get('localNext').before(cast)
+  get('sound').hidden=true
+  get('expand').before(get('morePlay'))
+  label('morePlay','倍速')
+  video.addEventListener('pointerdown',e=>{
+   swiped=false
+   if(!e.isPrimary){endGesture();swiped=true;return}
+   if(e.pointerType!=='touch'||menu||!video.readyState||screen.classList.contains('casting'))return
+   gesture={x:e.clientX,y:e.clientY,pointer:e.pointerId,bounds:video.getBoundingClientRect(),id:++gestureId}
+  })
+  video.addEventListener('pointermove',e=>{
+   const g=gesture
+   if(!g||e.pointerId!==g.pointer)return
+   const dx=Math.abs(e.clientX-g.x),dy=g.y-e.clientY
+   if(!g.side){
+    if(Math.max(dx,Math.abs(dy))<11)return
+    cancelTap()
+    swiped=true
+    if(dx>Math.abs(dy)){gesture=null;return}
+    clearTimeout(hideHud)
+    g.side=g.x-g.bounds.left<g.bounds.width/2?'light':'volume'
+    send('levelStart',g.side,0,g.id)
+   }
+   send('levelMove',g.side,dy/Math.max(1,g.bounds.height),g.id)
+  })
+  video.addEventListener('pointerup',e=>{
+   endGesture()
+   if(e.pointerType==='touch'&&e.isPrimary&&!swiped)tapVideo(e)
+  })
+  video.addEventListener('pointercancel',endGesture)
+  video.addEventListener('emptied',endGesture)
+ }
+ screen.addEventListener('focusin',wake)
+ function togglePlay(){
+  wake()
+  if(!video.currentSrc&&!video.srcObject&&!video.src)return
+  if(video.paused)video.play().catch(()=>{})
+  else video.pause()
+ }
+ video.onclick=e=>{
+  if(system&&touch)return
+  if(!touch){if(!closeMenu())togglePlay();return}
+  tapVideo(e)
+ }
+ function tapVideo(e){
+  if(closeMenu())return
+  const {clientX:x,clientY:y}=e
+  // Keep the controls out of the way until the second tap has been ruled out.
+  if(tap&&Math.hypot(x-tap.x,y-tap.y)<=36){
+   cancelTap()
+   togglePlay()
+   return
+  }
+  cancelTap()
+  tap={x,y,timer:setTimeout(()=>{
+   tap=null
+   if(wasIdle)wake()
+   else idle(true)
+  },300)}
+ }
+ video.ondblclick=()=>{if(!touch)toggleFull()}
+ get('togglePlay').onclick=togglePlay
+ function label(id,text){
+  const button=get(id)
+  button.title=text
+  button.setAttribute('aria-label',text)
+ }
+ function playback(){
+  cancelTap()
+  label('togglePlay',video.paused?'播放':'暂停')
+  get('togglePlay').querySelector('path').setAttribute('d',video.paused?'M6 3v18l15-9z':'M5 4h5v16H5zM14 4h5v16h-5z')
+  wake()
+ }
+ for(const type of ['play','pause','ended','seeking','seeked','emptied'])video.addEventListener(type,playback)
+ function time(s){
+  const n=Math.max(0,Math.floor(s)||0),pad=v=>String(v).padStart(2,'0')
+  return (n>=3600?Math.floor(n/3600)+':'+pad(Math.floor(n/60)%60):Math.floor(n/60))+':'+pad(n%60)
+ }
+ function progress(){
+  const total=Number.isFinite(video.duration)?video.duration:0
+  const pos=video.currentTime
+  seek.disabled=!total
+  seek.max=total||1
+  seek.value=pos
+  const ranges=video.buffered
+  let buffered=0
+  for(let i=0;i<ranges.length;i++){
+   if(ranges.start(i)<=pos+0.25&&ranges.end(i)>=pos)buffered=ranges.end(i)
+  }
+  seek.style.setProperty('--position',(total?pos/total*100:0)+'%')
+  seek.style.setProperty('--buffer',(total?buffered/total*100:0)+'%')
+  get('elapsed').textContent=time(pos)
+  get('duration').textContent=total?' / '+time(total):''
+  seek.setAttribute('aria-valuetext',get('clock').textContent)
+ }
+ seek.oninput=()=>{video.currentTime=Number(seek.value);progress();wake()}
+ for(const type of ['timeupdate','durationchange','progress','emptied'])video.addEventListener(type,progress)
+ progress()
+ const mute=get('mute')
+ mute.append(get('sound').querySelector('svg').cloneNode(true))
+ function volumeIcon(muted){
+  label('mute',muted?'取消静音':'静音')
+  for(const button of [get('sound'),mute]){
+   button.querySelector('path:last-child').setAttribute('d',muted?'M16 9l6 6m0-6l-6 6':'M16 9q3 3 0 6M19 5q6 7 0 14')
+  }
+ }
+ if(system){
+  const hud=get('levelHud'),sun=hud.querySelector('svg')
+  window.systemLevel=(id,light,percent)=>{
+   if(!id||id!==gestureId||!swiped||screen.classList.contains('casting'))return
+   if(!light)volumeIcon(percent===0)
+   hud.classList.toggle('error',percent<0)
+   hud.querySelector('svg').replaceWith(light?sun:mute.querySelector('svg').cloneNode(true))
+   hud.querySelector('i').style.width=Math.max(0,percent)+'%'
+   hud.querySelector('output').textContent=percent<0?'暂时无法调节'+(light?'亮度':'媒体音量'):percent+'%'
+   hud.hidden=false
+  }
+ }else{
+  mute.onclick=()=>{
+   if(!video.volume){video.volume=.2;video.muted=false}
+   else video.muted=!video.muted
+  }
+  const volume=()=>volumeIcon(video.muted||!video.volume)
+  video.addEventListener('volumechange',volume)
+  volume()
+ }
+ const speeds=get('speeds')
+ for(const rate of [.5,.75,1,1.25,1.5,2]){
+  const button=doc.createElement('button')
+  button.textContent=rate+'×'
+  button.onclick=()=>{video.defaultPlaybackRate=video.playbackRate=rate;closeMenu()}
+  speeds.append(button)
+ }
+ function speed(){
+  if(system)get('morePlay').textContent=video.playbackRate===1?'倍速':video.playbackRate+'×'
+  for(const b of speeds.children)b.classList.toggle('active',parseFloat(b.textContent)===video.playbackRate)
+ }
+ video.addEventListener('ratechange',speed)
+ speed()
+ get('pip').hidden=system||!doc.pictureInPictureEnabled||!video.requestPictureInPicture
+ get('pip').onclick=async()=>{
+  closeMenu()
+  try{
+   if(doc.pictureInPictureElement)await doc.exitPictureInPicture()
+   else await video.requestPictureInPicture()
+  }catch{get('pip').textContent='画中画暂不可用'}
+ }
+ async function toggleFull(){
+  closeMenu()
+  try{
+   if(doc.fullscreenElement===screen)await doc.exitFullscreen()
+   else await screen.requestFullscreen()
+  }catch{wake()}
+ }
+ get('expand').onclick=exit.onclick=toggleFull
+ doc.addEventListener('fullscreenchange',()=>{
+  cancelTap()
+  const full=doc.fullscreenElement===screen
+  overBar=dragging=false
+  label('expand',full?'退出全屏':'全屏')
+  get('expand').querySelector('path').setAttribute('d',full?'M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4':'M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5')
+  closeMenu()
+  wake()
+ })
+ screen.addEventListener('keydown',e=>{
+  if(screen.classList.contains('casting'))return
+  wake()
+  if(e.key==='Escape'&&closeMenu()){e.preventDefault();return}
+  if(e.target.tagName==='INPUT'||e.altKey||e.ctrlKey||e.metaKey)return
+  switch(e.key.toLowerCase()){
+   case ' ':if(e.target.tagName==='BUTTON')return
+   case 'k':togglePlay();break
+   case 'f':toggleFull();break
+   case 'm':if(system)return;get('mute').click();break
+   case 'arrowleft':case 'arrowright':
+    if(Number.isFinite(video.duration))video.currentTime=Math.max(0,Math.min(video.duration,video.currentTime+(e.key==='ArrowRight'?5:-5)))
+    break
+   default:return
+  }
+  e.preventDefault()
+ })
+ let previousLabels=[],previousIndex=-1,selectEpisode
+ function episodes(labels,current,choose){
+  selectEpisode=choose
+  // More stations may finish while the user is scrolling through the list.
+  if(current===previousIndex&&labels.length===previousLabels.length&&
+     labels.every((label,i)=>label===previousLabels[i]))return
+  previousLabels=labels
+  previousIndex=current
+  pick.hidden=labels.length<2
+  prev.hidden=current<=0||current>=labels.length
+  next.hidden=current<0||current>=labels.length-1
+  prev.onclick=()=>{if(!prev.hidden){closeMenu();selectEpisode(current-1)}}
+  next.onclick=()=>{if(!next.hidden){closeMenu();selectEpisode(current+1)}}
+  if(pick.hidden&&menu===pick)closeMenu()
+  get('episodeCount').textContent='选集 · '+labels.length
+  const numeric=labels.every(s=>/^(?:第\s*)?\d+\s*集?$/.test(s))
+  grid.classList.toggle('numbered',numeric)
+  grid.replaceChildren(...labels.map((text,i)=>{
+   const b=doc.createElement('button')
+   b.textContent=numeric?String(text).match(/\d+/)[0]:text
+   b.title=text
+   b.setAttribute('aria-label',text)
+   if(i===current){b.className='active';b.setAttribute('aria-current','true')}
+   b.onclick=()=>{closeMenu();if(i!==current)selectEpisode(i)}
+   return b
+  }))
+  if(menu===pick)showCurrent()
+ }
+ return {closeMenu,episodes,restoreLevels}
+}
