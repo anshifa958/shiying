@@ -44,10 +44,11 @@ function youkuData(text){
  const j=JSON.parse(match[1].replace(/:\s*undefined(?=[,}])/g,':null'))
  const types={剧:'电视剧',漫:'动漫',影:'电影',综:'综艺',纪:'纪录片'}
  return j.moduleList.flatMap(m=>m.components.flatMap(c=>(c.itemList||[]).map(v=>{
-  const id=v.action_type==='JUMP_TO_VIDEO'?v.action_value:v.previewInfo?.videoId
+  // previewInfo points at the autoplay clip, not necessarily an episode.
+  const show=v.action_type==='JUMP_TO_SHOW'?v.action_value:v.action?.extra?.extraParams?.showid
   const group=v.lbTexts?.split('・')[0]
-  return {title:v.title,desc:v.subtitle||v.desc,img:v.hImg||v.img,tag:v.lbTexts,group:v.action?.extra?.category||types[group]||group||c.title,
-    url:id?'https://v.youku.com/v_show/id_'+id+'.html':''}
+  return {title:v.title,desc:v.subtitle||v.desc,img:v.hImg||v.img,tag:v.lbTexts,group:v.action?.extra?.category||types[group]||group,
+    badge:v.mark?.text,url:show&&/^[\w-]+$/.test(show)?'https://v.youku.com/video?s='+show:''}
  })))
 }
 function biliData(j){
