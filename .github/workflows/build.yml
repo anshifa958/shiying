@@ -11,6 +11,8 @@ permissions:
 jobs:
   android:
     if: github.ref == 'refs/heads/main'
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -59,7 +61,8 @@ jobs:
           aapt2 dump badging ShiYing.apk > "$RUNNER_TEMP/badging.txt"
           grep -q "^package: name='cn\.jiexi\.browser' " "$RUNNER_TEMP/badging.txt"
           sha256sum ShiYing.apk >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ShiYing.apk
           archive: false
@@ -67,6 +70,8 @@ jobs:
 
   windows:
     if: github.ref == 'refs/heads/main'
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -75,8 +80,83 @@ jobs:
           persist-credentials: false
       - name: Build portable Windows app
         run: ./build.ps1
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: dist/ShiYing-Windows-x64.zip
           archive: false
           if-no-files-found: error
+
+  publish:
+    needs: [android, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: shiying-latest
+      cancel-in-progress: false
+    steps:
+      - name: Publish both installers to the rolling release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APK_ID: ${{ needs.android.outputs.artifact }}
+          ZIP_ID: ${{ needs.windows.outputs.artifact }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          files=(ShiYing.apk ShiYing-Windows-x64.zip)
+          download() {
+            local endpoint="$repo/actions/artifacts/$1" digest
+            digest=$(gh api "$endpoint" --jq .digest)
+            gh api "$endpoint/zip" > "$2"
+            echo "${digest#sha256:}  $2" | sha256sum -c -
+          }
+          download "$APK_ID" "${files[0]}"
+          download "$ZIP_ID" "${files[1]}"
+          head_sha=$(gh api "$repo/commits/main" --jq .sha)
+          if [[ "$head_sha" != "$GITHUB_SHA" ]]; then
+            echo "Skipping outdated build $GITHUB_SHA"
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GH_REPO"
+          notes="[构建记录]($url/actions/runs/$GITHUB_RUN_ID) · [源码]($url/commit/$GITHUB_SHA)"
+          if ! gh release view latest >/dev/null; then
+            gh release create latest "${files[@]}" --target "$GITHUB_SHA" --latest --title 拾映 --notes "$notes"
+          else
+            # Keep both old downloads until both staged uploads pass verification.
+            for file in "${files[@]}"; do cp "$file" "pending-$file"; done
+            gh release upload latest pending-* --clobber
+            assets=$(gh api "$repo/releases/tags/latest" --jq .assets)
+            declare -A old new
+            for file in "${files[@]}"; do
+              digest="sha256:$(sha256sum "$file" | cut -d ' ' -f1)"
+              new[$file]=$(jq -er --arg name "pending-$file" --arg digest "$digest" \
+                '.[] | select(.name == $name and .digest == $digest) | .id' <<< "$assets")
+              old[$file]=$(jq -r --arg name "$file" '.[] | select(.name == $name) | .id' <<< "$assets")
+            done
+            rename_asset() {
+              gh api --silent -X PATCH "$repo/releases/assets/$1" -f name="$2"
+            }
+            rollback() {
+              for file in "${files[@]}"; do
+                rename_asset "${new[$file]}" "pending-$file" || true
+                if [[ -n "${old[$file]}" ]]; then rename_asset "${old[$file]}" "$file" || true; fi
+              done
+            }
+            trap rollback ERR
+            for file in "${files[@]}"; do
+              if [[ -n "${old[$file]}" ]]; then rename_asset "${old[$file]}" "previous-${old[$file]}-$file"; fi
+              rename_asset "${new[$file]}" "$file"
+            done
+            trap - ERR
+            gh api --silent -X PATCH "$repo/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true
+            gh release edit latest --target "$GITHUB_SHA" --latest --title 拾映 --notes "$notes"
+            gh api "$repo/releases/tags/latest" --jq '.assets[] | select(.name | startswith("previous-")) | .id' |
+              while read -r id; do gh api --silent -X DELETE "$repo/releases/assets/$id"; done
+          fi
+          gh api "$repo/releases/latest" | jq -e '.tag_name == "latest" and
+            ([.assets[].name] | sort) == ["ShiYing-Windows-x64.zip", "ShiYing.apk"]'
