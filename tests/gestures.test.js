@@ -1,0 +1,136 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const fs=require('node:fs')
+const vm=require('node:vm')
+const code=fs.readFileSync(require.resolve('../ui/fullscreen.js'),'utf8')
+
+// Drive the same handlers as Android WebView, without a real media decoder.
+function player(system=true){
+ const nodes={},calls=[],timers=new Map()
+ let serial=0
+ function element(){
+  const classes=new Set()
+  return Object.assign(new EventTarget(),{
+   children:[],style:{setProperty(){}},classList:{
+    add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),
+    toggle:(c,on)=>on?classes.add(c):classes.delete(c)
+   },
+   setAttribute(){},append(child){this.children.push(child)},before(){},
+   querySelector:element,cloneNode:element,
+   getBoundingClientRect:()=>({width:400,height:225,left:0})
+  })
+ }
+ const get=id=>nodes[id]??=element()
+ const doc=Object.assign(element(),{getElementById:get,createElement:element})
+ const screen=Object.assign(get('screen'),{ownerDocument:doc})
+ const video=Object.assign(get('video'),{paused:false,readyState:4,duration:400,currentTime:120,
+  playbackRate:1.5,defaultPlaybackRate:1.5,buffered:{length:0},src:'test',pause(){this.paused=true}})
+ const window=Object.assign(element(),{Native:{supportsSystemLevels:()=>system}})
+ const context={window,send:(...args)=>calls.push(args),
+  setTimeout(fn,ms){timers.set(++serial,{fn,ms});return serial},clearTimeout:id=>timers.delete(id)}
+ const ui=vm.runInNewContext(code+'\nbindPlayer',context)(screen,video)
+ function wait(ms){
+  for(const [id,t] of [...timers])if(timers.has(id)&&(t.ms-=ms)<=0){timers.delete(id);t.fn()}
+ }
+ function touch(type,x=200,y=80,id=1){
+  const event=()=>Object.assign(new Event(type),{pointerType:'touch',isPrimary:id===1,pointerId:id,clientX:x,clientY:y})
+  if(['pointerdown','pointerup','pointercancel'].includes(type)){
+   doc.dispatchEvent(Object.defineProperty(event(),'target',{value:video}))
+  }
+  video.dispatchEvent(event())
+  if(type==='pointerup')touch('lostpointercapture',x,y,id)
+ }
+ return {video,screen,doc,window,calls,wait,touch,ui,hint:get('gestureHud'),seek:get('timeline')}
+}
+
+test('横滑以起点为准预览，松手才跳转，方向锁定且时间不越界',()=>{
+ const {video,touch,wait,seek,hint,calls}=player()
+ touch('pointerdown',50)
+ touch('pointermove',250)
+ wait(500)
+ assert.equal(video.playbackRate,1.5)
+ assert.equal(video.currentTime,120)
+ assert.equal(seek.value,158.7)
+ assert.match(hint.textContent,/2:38 \/ 6:40/)
+ video.currentTime=121
+ video.dispatchEvent(new Event('timeupdate'))
+ assert.equal(seek.value,158.7)
+ touch('pointerup',250)
+ assert.equal(video.currentTime,158.7)
+ assert.equal(hint.hidden,true)
+ video.paused=true
+ for(const [from,x,target] of [[15,10,0],[395,390,400]]){
+  video.currentTime=from
+  touch('pointerdown')
+  touch('pointermove',x)
+  touch('pointermove',x,200)
+  touch('pointerup',x)
+  assert.equal(video.currentTime,target)
+  assert.equal(video.paused,true)
+ }
+ assert.deepEqual(calls,[])
+})
+
+test('播放中长按 300ms 临时 2×，松手、暂停、切后台和投屏均恢复原速',()=>{
+ for(const end of ['pointerup','pointercancel','lostpointercapture','pause','emptied','blur','cast','multi']){
+  const {video,touch,wait,hint,window,ui}=player()
+  touch('pointerdown')
+  wait(299)
+  assert.equal(video.playbackRate,1.5)
+  wait(1)
+  assert.equal(video.playbackRate,2)
+  assert.equal(video.defaultPlaybackRate,1.5)
+  assert.equal(hint.hidden,false)
+  touch('pointermove',350)
+  if(end==='blur')window.dispatchEvent(new Event('blur'))
+  else if(end==='cast')ui.restoreLevels()
+  else if(end==='multi')touch('pointerdown',300,80,2)
+  else touch(end)
+  assert.equal(video.playbackRate,1.5,end)
+  assert.equal(hint.hidden,true)
+  assert.equal(video.currentTime,120)
+ }
+})
+
+test('取消横滑不跳转，暂停时长按不加速，无时长不跳转',()=>{
+ const {video,touch,wait,seek}=player()
+ touch('pointerdown')
+ touch('pointermove',60)
+ touch('pointercancel')
+ assert.equal(seek.value,120)
+ video.paused=true
+ touch('pointerdown')
+ wait(400)
+ assert.equal(video.playbackRate,1.5)
+ touch('pointerup')
+ video.duration=Infinity
+ touch('pointerdown')
+ touch('pointermove',340)
+ touch('pointerup')
+ assert.equal(video.currentTime,120)
+})
+
+test('纵滑保留亮度和音量，触摸释放后仍可双击暂停',()=>{
+ const {video,touch,wait,calls}=player()
+ for(const x of [50,350]){
+  touch('pointerdown',x)
+  touch('pointermove',x,40)
+  wait(350)
+  assert.equal(video.playbackRate,1.5)
+  touch('pointerup',x,40)
+ }
+ assert.deepEqual(calls.map(a=>a[0]),['levelStart','levelMove','levelEnd','levelStart','levelMove','levelEnd'])
+ assert.deepEqual(calls.filter(a=>a[0]==='levelMove').map(a=>a[1]),['light','volume'])
+ for(let i=0;i<2;i++){touch('pointerdown');touch('pointerup');wait(80)}
+ assert.equal(video.paused,true)
+})
+
+test('桌面播放器不启用安卓手势',()=>{
+ const {video,touch,wait}=player(false)
+ touch('pointerdown')
+ wait(500)
+ assert.equal(video.playbackRate,1.5)
+ touch('pointermove',340)
+ touch('pointerup')
+ assert.equal(video.currentTime,120)
+})

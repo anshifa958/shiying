@@ -555,7 +555,9 @@ p,small{color:#9ca6bd}
 }
 #video{touch-action:manipulation}
 #screen.system-levels #video{touch-action:none}
-#levelHud{position:absolute;z-index:1;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:12px;min-width:194px;padding:13px 16px;color:white;background:#000a;border-radius:12px;font-size:13px;white-space:nowrap}
+#levelHud,#gestureHud{position:absolute;z-index:1;pointer-events:none;top:50%;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;gap:12px;min-width:194px;padding:13px 16px;color:white;background:#000a;border-radius:12px;font-size:13px;white-space:nowrap}
+#gestureHud{min-width:0;font-size:15px;font-variant-numeric:tabular-nums}
+#gestureHud.hold{top:16%;padding:6px 14px;font-size:14px;color:var(--mint);border-radius:20px}
 #levelHud svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
 #levelHud .solid{fill:currentColor;stroke:none}
 #levelHud>div{width:96px;height:4px;background:#ffffff52;border-radius:3px}

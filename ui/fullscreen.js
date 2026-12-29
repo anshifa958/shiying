@@ -48,6 +48,7 @@ function bindPlayer(screen,video){
  }
  get('dismiss').onclick=closeMenu
  doc.addEventListener('pointerdown',e=>{
+  if(gesture&&e.pointerType==='touch')cancelGesture()
   if(e.pointerType!=='touch'||e.target!==video||!e.isPrimary)cancelTap()
   if(menu&&!screen.contains(e.target))closeMenu()
  },true)
@@ -76,17 +77,33 @@ function bindPlayer(screen,video){
  doc.addEventListener('pointerup',release,true)
  doc.addEventListener('pointercancel',release,true)
  doc.addEventListener('pointercancel',cancelTap,true)
- let gesture=null,gestureId=0,swiped=false,hideHud
- function endGesture(){
-  if(gesture?.side){
-   send('levelEnd',gesture.side,0,gesture.id)
-   hideHud=setTimeout(()=>get('levelHud').hidden=true,450)
-  }
+ let gesture=null,gestureId=0,levelId=0,hideHud
+ const hint=get('gestureHud')
+ function endGesture(commit=false){
+  const g=gesture
+  if(!g)return
   gesture=null
+  clearTimeout(g.hold)
+  hint.hidden=true
+  if(g.mode==='hold')video.playbackRate=g.rate
+  if(g.mode==='seek'){
+   if(commit&&Number.isFinite(g.preview)&&Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,g.preview)
+   progress()
+  }
+  if(g.side){
+   send('levelEnd',g.side,0,g.id)
+   hideHud=setTimeout(()=>{levelId=0;get('levelHud').hidden=true},450)
+  }
+ }
+ function cancelGesture(){
+  cancelTap()
+  endGesture()
+  release()
  }
  function restoreLevels(){
   if(!system)return
-  endGesture()
+  cancelGesture()
+  levelId=0
   get('levelHud').hidden=true
   send('levelRestore')
  }
@@ -98,33 +115,73 @@ function bindPlayer(screen,video){
   get('sound').hidden=true
   get('expand').before(get('morePlay'))
   label('morePlay','倍速')
+  video.addEventListener('contextmenu',e=>e.preventDefault())
   video.addEventListener('pointerdown',e=>{
-   swiped=false
-   if(!e.isPrimary){endGesture();swiped=true;return}
-   if(e.pointerType!=='touch'||menu||!video.readyState||screen.classList.contains('casting'))return
-   gesture={x:e.clientX,y:e.clientY,pointer:e.pointerId,bounds:video.getBoundingClientRect(),id:++gestureId}
+   if(e.pointerType!=='touch'||!e.isPrimary||screen.classList.contains('casting'))return
+   const g=gesture={x:e.clientX,y:e.clientY,pointer:e.pointerId,bounds:video.getBoundingClientRect(),
+    id:++gestureId,origin:video.currentTime,mode:menu||!video.readyState?'tap':'pending'}
+   levelId=0
+   clearTimeout(hideHud)
+   get('levelHud').hidden=true
+   if(g.mode!=='pending'||video.paused||video.ended)return
+   g.hold=setTimeout(()=>{
+    if(gesture!==g||g.mode!=='pending'||video.paused||video.ended||video.seeking||video.readyState<2)return
+    cancelTap()
+    g.mode='hold'
+    g.rate=video.playbackRate
+    video.playbackRate=2
+    hint.classList.add('hold')
+    hint.textContent='▶▶  2× 播放中'
+    hint.hidden=false
+   },300)
   })
   video.addEventListener('pointermove',e=>{
    const g=gesture
-   if(!g||e.pointerId!==g.pointer)return
-   const dx=Math.abs(e.clientX-g.x),dy=g.y-e.clientY
-   if(!g.side){
-    if(Math.max(dx,Math.abs(dy))<11)return
+   if(!g||e.pointerId!==g.pointer||g.mode==='hold'||g.mode==='tap')return
+   const dx=e.clientX-g.x,dy=g.y-e.clientY
+   if(g.mode==='pending'){
+    if(Math.max(Math.abs(dx),Math.abs(dy))<11)return
+    clearTimeout(g.hold)
     cancelTap()
-    swiped=true
-    if(dx>Math.abs(dy)){gesture=null;return}
-    clearTimeout(hideHud)
-    g.side=g.x-g.bounds.left<g.bounds.width/2?'light':'volume'
-    send('levelStart',g.side,0,g.id)
+    if(Math.abs(dx)>Math.abs(dy)){
+     if(!Number.isFinite(video.duration)||video.duration<=0){endGesture();return}
+     g.mode='seek'
+     // Match 轻映's swipe sensitivity. The timeline still spans the whole video.
+     g.span=Math.min(video.duration,180,45+1.62*Math.sqrt(video.duration))
+     hint.classList.remove('hold')
+    }else{
+     g.mode='level'
+     levelId=g.id
+     g.side=g.x-g.bounds.left<g.bounds.width/2?'light':'volume'
+     send('levelStart',g.side,0,g.id)
+    }
    }
-   send('levelMove',g.side,dy/Math.max(1,g.bounds.height),g.id)
+   if(g.mode==='seek'){
+    const target=g.origin+dx/Math.max(1,g.bounds.width)*g.span
+    g.preview=Math.max(0,Math.min(video.duration,target))
+    const delta=Math.round(g.preview-g.origin)
+    hint.textContent=(delta>=0?'+':'')+delta+' 秒  ·  '+time(g.preview)+' / '+time(video.duration)
+    hint.hidden=false
+    progress()
+   }else send('levelMove',g.side,dy/Math.max(1,g.bounds.height),g.id)
   })
   video.addEventListener('pointerup',e=>{
-   endGesture()
-   if(e.pointerType==='touch'&&e.isPrimary&&!swiped)tapVideo(e)
+   const g=gesture
+   if(!g||e.pointerId!==g.pointer)return
+   endGesture(true)
+   if(g.mode==='pending'||g.mode==='tap')tapVideo(e)
   })
-  video.addEventListener('pointercancel',endGesture)
-  video.addEventListener('emptied',endGesture)
+  // Touch browsers release implicit capture after pointerup, including ordinary taps.
+  for(const type of ['pointercancel','lostpointercapture'])
+   video.addEventListener(type,e=>{if(gesture?.pointer===e.pointerId)cancelGesture()})
+  for(const type of ['emptied','ended','error'])
+   video.addEventListener(type,cancelGesture)
+  video.addEventListener('pause',()=>{
+   if(gesture?.mode==='hold'||gesture?.mode==='pending')cancelGesture()
+  })
+  window.addEventListener('blur',cancelGesture)
+  doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancelGesture()})
+  doc.addEventListener('fullscreenchange',cancelGesture)
  }
  screen.addEventListener('focusin',wake)
  function togglePlay(){
@@ -174,7 +231,7 @@ function bindPlayer(screen,video){
  }
  function progress(){
   const total=Number.isFinite(video.duration)?video.duration:0
-  const pos=video.currentTime
+  const pos=gesture?.preview??video.currentTime
   seek.disabled=!total
   seek.max=total||1
   seek.value=pos
@@ -203,7 +260,7 @@ function bindPlayer(screen,video){
  if(system){
   const hud=get('levelHud'),sun=hud.querySelector('svg')
   window.systemLevel=(id,light,percent)=>{
-   if(!id||id!==gestureId||!swiped||screen.classList.contains('casting'))return
+   if(!levelId||id!==levelId||screen.classList.contains('casting'))return
    if(!light)volumeIcon(percent===0)
    hud.classList.toggle('error',percent<0)
    hud.querySelector('svg').replaceWith(light?sun:mute.querySelector('svg').cloneNode(true))
