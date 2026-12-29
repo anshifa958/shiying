@@ -208,8 +208,8 @@ function fail(s){
  $('message').textContent=s
  $('hint').textContent='可重新检测，或在设置中更换解析接口。'
 }
-function play(url,resume,onFail){
- casting?.switching()
+function play(url,resume,onFail,duration){
+ if(casting?.active())return casting.replace(url,resume,duration)
  clearPlayer()
  const token=playerToken,v=$('video')
  $('message').textContent=resume?'正在切换线路…':'正在缓冲…'
@@ -255,13 +255,14 @@ function controls(d){
  const current=series.length?selected:entries.findIndex(e=>number!=null&&String(e.episode)===String(number))
  $('epTitle').textContent=entries.length?(series.length?'腾讯选集 · ':'选集 · ')+entries.length:''
  const choose=i=>{
+  if(casting?.active())return casting.choose(i)
   if(!series.length)return resolveVideo({episode:entries[i].episode,preferred:lastRoute,keepCast:true})
   selected=i;source=series[i].url;data={};resolveVideo({preferred:lastRoute,keepCast:true})
  }
  const labels=entries.map(e=>e.label||'第 '+e.episode+' 集')
  buttons('episodes',labels,current,choose)
  playerUI.episodes(labels,current,choose)
- casting?.episodes()
+ casting?.episodes(entries,current)
 }
 const sessionId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 async function lxRequest(page,line,signal){

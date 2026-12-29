@@ -35,7 +35,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
     window.rec=()=>JSON.parse(localStorage.getItem('watchHistory.v1')||'[]')
     window.command=name=>calls.filter(x=>x.cmd===name).at(-1)
     config.parallel=false
-    request=async()=>({url:'https://media.example/'+(requestedEpisode??1)+'.mp4',selected_episode:requestedEpisode??1,episodes_available:[1,2,3]})
+    request=async url=>{
+     const n=Number(new URL(url).searchParams.get('episode'))||1
+     return {url:'https://media.example/'+n+'.mp4',selected_episode:n,selected:{contentId:'fixture'},episodes_available:[1,2,3]}
+    }
     start('https://www.iqiyi.com/v_xxx.html')
    }""")
    until('video.currentTime>0&&!video.paused')
@@ -111,13 +114,13 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   assert p.evaluate("!!command('castPlay')")
   p.evaluate("castRange.value=73;castRange.dispatchEvent(new Event('change'))")
   assert p.evaluate("command('castSeek').body===73")
-  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'poll','STOPPED|0|false')")
+  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'advance','')")
   until("!!command('castSwitch')")
   assert p.evaluate("requestedEpisode===2&&command('castSwitch').url==='https://media.example/2.mp4'&&video.paused&&rec().some(r=>r.complete)")
   p.evaluate("window.id2=command('castSwitch').body.next;castEvent(id1,'error','stale');castEvent(id2,'started','')")
   assert p.is_visible('#castRemote')
   p.uncheck('#castAutoNext')
-  p.evaluate("castEvent(id2,'poll','PLAYING|119|true');castEvent(id2,'poll','STOPPED|0|false')")
+  p.evaluate("castEvent(id2,'poll','PLAYING|119|true');castEvent(id2,'complete','')")
   assert p.evaluate("requestedEpisode===2&&castStatus.textContent==='本集播放完毕'")
   p.tap('#castNext')
   until("command('castSwitch').id===id2")
@@ -136,7 +139,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   connect()
   assert not p.is_checked('#castAutoNext') and p.is_checked('#autoNext')
   p.check('#castAutoNext')
-  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'unavailable','');castEvent(id1,'poll','STOPPED|0|false')")
+  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'unavailable','');castEvent(id1,'stopped','')")
   assert p.evaluate("requestedEpisode===null&&castStatus.textContent==='电视已停止播放'")
   p.tap('#castChange')
   p.evaluate("window.other=command('castScan').id;castEvent(other,'device','卧室电视')")

@@ -98,7 +98,38 @@ public final class RendererTest {
             return root;
         }
     }
+    private static void progressChecks(){
+        CastProgress c=new CastProgress(0,0);
+        Position edge=new Position(119,true,120);
+        c.observe("PLAYING",edge,0);
+        check(c.duration==120&&c.needsPower(),"TV duration and background power");
+        check(c.observe("STOPPED",Position.UNKNOWN,1500)==CastProgress.Result.END,"confirmed end");
+        c.observe("PLAYING",edge,3000);
+        c.unavailable();
+        check(c.observe("STOPPED",Position.UNKNOWN,4500)==CastProgress.Result.STOP,"no advance after disconnect");
+        c.observe("PLAYING",edge,6000);
+        c.observe("PAUSED_PLAYBACK",edge,7500);
+        check(!c.needsPower(),"pause releases power");
+        check(c.observe("STOPPED",Position.UNKNOWN,9000)==CastProgress.Result.STOP,"paused at end");
+        c.observe("PLAYING",new Position(119,false),10500);
+        check(c.observe("STOPPED",Position.UNKNOWN,12000)==CastProgress.Result.STOP,"unknown track");
+        c.observe("PLAYING",edge,13000);
+        check(c.observe("STOPPED",Position.UNKNOWN,23000)==CastProgress.Result.STOP,"stale sample");
+        c.observe("PLAYING",edge,24000);
+        c.gap();
+        check(c.observe("STOPPED",Position.UNKNOWN,25500)==CastProgress.Result.STOP,"seek invalidates end");
+        for(int i=0;i<4;i++)c.unavailable();
+        check(!c.needsPower(),"offline TV cannot hold CPU indefinitely");
+        Position stuck=new Position(20,true);
+        for(int i=0;i<6;i++)
+            check(c.observe("PLAYING",stuck,30000+i*1500)==CastProgress.Result.CONTINUE,"stall grace");
+        check(c.needsPower(),"reconnect renews power");
+        check(c.observe("PLAYING",stuck,39000)==CastProgress.Result.STALL,"confirmed stall");
+        check(c.observe("PLAYING",stuck,40500)==CastProgress.Result.CONTINUE,"one recovery per stall");
+        check(c.observe("PLAYING",new Position(21,true),42000)==CastProgress.Result.CONTINUE,"normal progress");
+    }
     public static void main(String[] args)throws Exception{
+        progressChecks();
         check(location(LOCATION+DESC+"\r\n\r\n",PEER).equals(DESC),"local announcement");
         check(location(LOCATION+DESC+"\r\n\r\n","192.168.42.7")==null,"foreign endpoint");
         check(!localPeer(ip(192,168,42,5),24,ip(192,168,22,6)),"other subnet");
@@ -126,7 +157,10 @@ public final class RendererTest {
             tv.position(url,"00:01:09");tv.reply("Play","");c.play();tv.request(base+7,"Play");
             tv.reply("GetTransportInfo","<CurrentTransportState>PLAYING</CurrentTransportState>");
             check(c.state().equals("PLAYING"),"state");
-            tv.position(url,"00:01:59.02");Position p=c.position();
+            tv.reply("GetPositionInfo","<TrackURI>"+escape(url)+"</TrackURI><RelTime>00:01:59.02</RelTime>"+
+                "<TrackDuration>00:02:00.000</TrackDuration>");
+            Position p=c.position();
+            check(p.duration==120,"duration for background advance");
             check(p.matches&&p.seconds==119,"position");
             if(hls){
                 tv.position(URL,"00:00:20");reject(c::position,"takeover");

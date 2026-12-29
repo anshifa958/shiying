@@ -7,8 +7,9 @@ function bindCast(){
  const auto=remote.querySelector('.auto-next'),options=remote.querySelector('.cast-options')
  const settings=remote.querySelector('.cast-settings')
  let scanId=0
- let token=0,media='',phase='idle',timer,position=0,paused=false,dragging=false
- let nearEnd=false,wasPlaying=false,ended=false
+ let token=0,media='',phase='idle',position=0,paused=false,dragging=false
+ let ended=false,entries=[],current=-1,queued,lookup,metadata
+ const failed=new Set()
  const active=()=>phase==='starting'||phase==='remote'||phase==='switching'
  function clock(n){
   const s=Math.max(0,Math.floor(n)||0)
@@ -21,14 +22,14 @@ function bindCast(){
  }
  function progress(at){
   position=at
-  watchHistory.remote(at)
+  watchHistory.remote(at,+range.max)
   if(!dragging){
    range.value=at
    renderTime(at)
   }
  }
  function disconnect(){
-  clearTimeout(timer)
+  cancelLookup();metadata?.abort();failed.clear()
   if(token)send('castStop','',null,token)
   token=0
   phase='idle'
@@ -81,25 +82,45 @@ function bindCast(){
  $('castRefresh').onclick=scan
  $('castClose').onclick=closePicker
  dialog.oncancel=e=>{e.preventDefault();closePicker()}
- function resumeLocal(message){
-  const waiting=phase==='switching'
+ function resumeLocal(message,playHere=false){
+  const url=media,at=ended?0:position
   disconnect()
   if(message)toast(message)
-  if(waiting||!media)return
-  watchHistory.remote(null)
-  const at=position
-  hls?.startLoad(at)
-  v.currentTime=at
-  if(!ended)v.play().catch(()=>{})
+  if(!url)return
+  const resume=()=>{
+   if(media!==url||active())return
+   play(url,at,()=>resolveVideo({episode:requestedEpisode,preferred:lastRoute,resume:at}))
+  }
+  if(playHere&&!ended&&window.Native?.isForeground?.()!==false){resume();return}
+  // A notification stop, failed connection or takeover must never start phone audio.
+  const button=el('button','在手机上继续播放','primary')
+  button.onclick=resume
+  $('message').replaceChildren(button)
+  button.style.pointerEvents='auto'
  }
- function start(index,at=Math.floor(v.currentTime)){
+ function flags(index=current){
+  return {previous:index>0,hasNext:index>=0&&index+1<entries.length,auto:$('castAutoNext').checked}
+ }
+ function syncOptions(){
+  if(phase!=='remote')return
+  if(!flags().auto)cancelLookup()
+  send('castOptions','',flags(),token)
+ }
+ $('castAutoNext').addEventListener('change',syncOptions)
+ function duration(seconds){
+  const n=Number.isFinite(seconds)&&seconds>0?seconds:0
+  range.max=n
+  $('castDuration').textContent=n?clock(n):'--:--'
+  range.disabled=!n||phase!=='remote'
+ }
+ function start(index,at=Math.floor(v.currentTime),length=v.duration,adopt=0){
   const switching=phase==='switching'
+  cancelLookup()
+  metadata?.abort()
   dialog.close()
   phase='starting'
-  dragging=nearEnd=ended=wasPlaying=false
-  paused=false
+  dragging=ended=paused=false
   clearTimeout(waitTimer)
-  clearTimeout(timer)
   playerUI.restoreLevels()
   v.onended=null
   v.pause()
@@ -110,21 +131,100 @@ function bindCast(){
   toggle.disabled=range.disabled=change.disabled=true
   renderState('连接中')
   status.textContent='正在连接电视…'
-  const duration=Number.isFinite(v.duration)?v.duration:0
-  range.max=duration
-  $('castDuration').textContent=duration?clock(duration):'--:--'
+  duration(length)
   progress(at)
-  const body={title:$('title').textContent,position,hls:isHls(media)}
-  if(switching){
+  const body={title:$('title').textContent,position,hls:isHls(media),duration:+range.max,...flags()}
+  if(adopt)token=adopt
+  else if(switching){
    const old=token
    body.next=token=++serial
    send('castSwitch',media,body,old)
   }else send('castStart',media,{...body,index},token)
-  timer=setTimeout(()=>resumeLocal('连接电视超时'),30000)
  }
- function schedule(){
-  clearTimeout(timer)
-  timer=setTimeout(()=>send('castPoll','',null,token),2000)
+ function cancelLookup(){
+  lookup?.abort()
+  lookup=null
+  queued=null
+ }
+ function target(index){
+  const item=entries[index],explicit=!series.length&&item!=null
+  return {index,url:series[index]?.url||source,ep:series.length?index+1:item?.episode??requestedEpisode??data.selected_episode??1,
+   explicit,knownEpisode:!!item,title:nameHint,cache:stationCache}
+ }
+ async function resolve(index,prepare=false,retry=false,stall=false){
+  const ctx=target(index)
+  if(!prepare)switching()
+  cancelLookup()
+  const task=lookup=new AbortController(),signal=task.signal
+  const excluded=new Set(retry?failed:[])
+  if(media)excluded.add(media)
+  try{
+   const result=await limited(signal,45000,()=>resolveCastRoute({...ctx,signal},lastRoute,excluded))
+   if(signal.aborted||lookup!==task||!active())return
+   const {d,stream}=result
+   const title=series[index]?.title||d.playback_title||d.title||d.selected?.title||nameHint||'拾映'
+   const item={...result,ctx,title}
+   if(prepare){
+    if(!flags().auto||phase!=='remote')return
+    queued={...item,id:++serial}
+    send('castQueue',stream,{title,hls:isHls(stream),next:queued.id,...flags(index)},token)
+   }else install(item,retry)
+  }catch{
+   if(signal.aborted||lookup!==task||prepare)return
+   if(stall)keepCurrent()
+   else resumeLocal('未找到可投屏的备用线路，请重新检测')
+  }finally{task.abort();if(lookup===task)lookup=null}
+ }
+ function install(item,retry=false,adopt=0){
+  const {ctx,d,stream,route,station,title}=item
+  const at=retry?position:0,length=retry?+range.max:0
+  phase='switching'
+  if(!retry)failed.clear()
+  stop(true)
+  if(series.length)selected=ctx.index
+  source=ctx.url
+  requestedEpisode=ctx.explicit?ctx.ep:null
+  data=d;lastRoute=route
+  // A line-only reply can omit the catalogue returned by the previous request.
+  if(!series.length&&!d.episode_options?.length&&!d.episodes_available?.length&&entries.length)
+   data={...d,episode_options:entries}
+  stationCache.set(route.prefix,data)
+  $('title').textContent=title
+  $('hint').textContent=station+' · 电视直接播放'
+  $('groups').replaceChildren()
+  $('progress').textContent='投屏线路 · '+station
+  $('unavailable').textContent=''
+  watchHistory.prepare({url:source,name:nameHint,img:coverHint,requested:requestedEpisode,
+   episode:series.length?selected+1:requestedEpisode})
+  controls(data)
+  media=stream
+  button.hidden=false
+  start(null,at,length,adopt)
+ }
+ function choose(index){
+  if(!active()||phase==='switching'||!entries[index])return
+  if(index===current+1&&queued){switching();install(queued);return}
+  resolve(index)
+ }
+ function replace(url,at,length){
+  switching()
+  failed.clear()
+  watchHistory.detach()
+  media=url
+  start(null,at,length)
+ }
+ function keepCurrent(){
+  phase='remote'
+  toggle.disabled=change.disabled=false
+  range.disabled=!(+range.max)
+  send('castKeep','',null,token)
+  status.textContent='暂无备用线路，继续等待电视恢复'
+ }
+ function retry(reason,stall){
+  failed.add(media)
+  if(failed.size>=3)return stall?keepCurrent():resumeLocal(reason+'，已停止重试')
+  resolve(current,false,true,stall)
+  status.textContent=reason+'，正在切换线路…'
  }
  function renderState(label){
   $('castMode').textContent=label
@@ -136,31 +236,24 @@ function bindCast(){
   paused=value.startsWith('PAUSED')
   renderState(paused?'已暂停':value==='PLAYING'?'播放中':'缓冲中')
   status.textContent=paused||value==='PLAYING'?'':'正在缓冲…'
-  if(paused)nearEnd=false
  }
  function poll(payload){
-  const [value,seconds,matched]=payload.split('|')
-  const at=Number(seconds)
-  const stopped=value==='STOPPED'||value==='NO_MEDIA_PRESENT'
-  if(stopped&&wasPlaying){
-   ended=nearEnd&&!paused
-   nearEnd=false
-   if(ended){
-    progress(v.duration)
-    if(autoAdvance(true))return
-   }
-   status.textContent=ended?'本集播放完毕':'电视已停止播放'
-   renderState(ended?'已播完':'已停止')
-   toggle.disabled=range.disabled=true
-   return
-  }
+  const [value,seconds,matched,total]=payload.split('|')
+  if(+total>0&&+total!==+range.max){metadata?.abort();duration(+total)}
+  if(value==='STOPPED'||value==='NO_MEDIA_PRESENT')return
   state(value)
-  if(value==='PLAYING')wasPlaying=true
-  if(!stopped&&at>=0)progress(at)
-  nearEnd=value==='PLAYING'&&matched==='true'&&Number.isFinite(v.duration)&&
-   at>0&&at>=v.duration-Math.min(5,v.duration*.2)&&at<=v.duration+1
-  if(value==='PLAYING'&&(at<0||matched!=='true'))status.textContent='正在投屏 · 无法确认片尾'
-  schedule()
+  if(+seconds>=0)progress(+seconds)
+  if(value==='PLAYING'){
+   watchHistory.playing(true)
+   if(+seconds<0||matched!=='true')status.textContent='正在投屏 · 无法确认片尾'
+  }
+ }
+ function finish(complete){
+  ended=complete
+  if(complete&&+range.max)progress(+range.max)
+  status.textContent=ended?'本集播放完毕':'电视已停止播放'
+  renderState(ended?'已播完':'已停止')
+  toggle.disabled=range.disabled=true
  }
  window.castEvent=(id,type,text)=>{
   if(scanId&&id===scanId&&['device','done','scanError'].includes(type)){
@@ -176,7 +269,7 @@ function bindCast(){
      $('castName').textContent=name
      token=scanId
      scanId=0
-     start(index,at)
+     start(index,at,+range.max&&active()?+range.max:v.duration)
     }
     list.append(item)
     $('castScanStatus').textContent='选择设备，按当前播放进度投屏'
@@ -187,34 +280,52 @@ function bindCast(){
    return
   }
   if(!token||id!==token)return
+  if(type==='closed'||type==='error'||type==='taken')return resumeLocal(text)
+  if(type==='warning'){status.textContent=text;return}
+  if(type==='retry'||type==='stall')return retry(text,type==='stall')
   if(phase==='switching')return
-  if(type==='error'||type==='taken')return resumeLocal(text)
   if(type==='started'){
    phase='remote'
    toggle.disabled=change.disabled=false
-   range.disabled=!(Number(range.max)>0)
+   range.disabled=!(+range.max)
    status.textContent=text||'等待电视播放…'
-   clearTimeout(timer)
-   send('castPoll','',null,token)
+   syncOptions()
+   // A receiver may omit TrackDuration. This optional probe never gates TV playback.
+   if(!+range.max){
+    const task=metadata=new AbortController()
+    firstFrame(media,task.signal).then(meta=>{
+     if(!task.signal.aborted&&token===id&&Number.isFinite(meta.duration)&&meta.duration>0){
+      duration(meta.duration)
+      send('castDuration','',Math.round(meta.duration),id)
+     }
+    }).catch(()=>{})
+   }
   }else if(phase==='remote'){
    if(type==='poll')poll(text)
    if(type==='state')state(text)
-   if(type==='warning')status.textContent=text
    if(type==='unavailable'){
-    nearEnd=false
     renderState('重连中')
     status.textContent='暂时无法读取电视进度，正在重试…'
-    schedule()
    }
+   if(type==='prepare'&&flags().auto&&flags().hasNext)resolve(current+1,true)
+   if(type==='advanced'){
+    finish(true)
+    if(queued?.id!==+text){send('castStop','',null,+text);return resumeLocal('投屏队列已变更')}
+    install(queued,false,+text)
+   }
+   if(type==='advance'){
+    finish(true)
+    if(flags().auto&&flags().hasNext)resolve(current+1)
+    else resumeLocal()
+   }
+   if(type==='complete'||type==='stopped')finish(type==='complete')
+   if(type==='next'||type==='previous')choose(current+(type==='next'?1:-1))
   }
  }
- toggle.onclick=()=>{
-  nearEnd=false
-  send(paused?'castPlay':'castPause','',null,token)
- }
+ toggle.onclick=()=>send(paused?'castPlay':'castPause','',null,token)
  range.oninput=()=>{dragging=true;renderTime(Number(range.value))}
  range.onchange=()=>{
-  dragging=nearEnd=false
+  dragging=false
   send('castSeek','',Number(range.value),token)
  }
  range.onpointercancel=()=>{dragging=false}
@@ -226,33 +337,72 @@ function bindCast(){
  }
  $('castForward').onclick=()=>jump(10)
  $('castRewind').onclick=()=>jump(-10)
- function episodes(){
+ function episodes(list,index){
+  entries=list;current=index
+  syncOptions()
   $('castPrev').hidden=$('castNext').hidden=$('pick').hidden
   $('castPrev').disabled=$('prev').hidden
   $('castNext').disabled=$('next').hidden
  }
  $('castPrev').onclick=()=>$('prev').click()
  $('castNext').onclick=()=>$('next').click()
- $('castStop').onclick=()=>resumeLocal()
+ $('castStop').onclick=()=>resumeLocal('',true)
  function switching(){
   if(!active()||phase==='switching')return
   phase='switching'
-  clearTimeout(timer)
+  send('castSwitching','',null,token)
   status.textContent='正在切换播放线路…'
   renderState('切换中')
   toggle.disabled=range.disabled=change.disabled=true
-  timer=setTimeout(()=>resumeLocal('切换超时，已结束投屏'),60000)
  }
  function ready(url){
   media=url
   button.hidden=!http(url)
-  if(phase==='switching')start()
-  else if(active())v.pause()
+  if(active())v.pause()
  }
  function clearMedia(){
   closePicker()
   media=''
   button.hidden=true
  }
- return {active,position:()=>active()?position:null,disconnect,back:()=>closePicker()||collapse(),switching,ready,clearMedia,episodes}
+ return {active,choose,replace,position:()=>active()?position:null,disconnect,back:()=>closePicker()||collapse(),switching,ready,clearMedia,episodes}
+}
+
+// Resolve an episode without attaching it to a local player. Prefer the current
+// provider and line, and keep episode validation identical to local playback.
+async function resolveCastRoute(ctx,preferred,excluded){
+ const stations=stationConfig()
+ const {signal}=ctx
+ async function attempt(station){
+  const first=await limited(signal,needsBrowser(station)?21000:12000,()=>resolveStation(station,ctx))
+  const lines=first.d.line_ticket&&Array.isArray(first.d.lines)?first.d.lines.filter(l=>l?.id):[]
+  const choices=[null,...lines.filter(l=>String(l.id)!==String(first.d.provider)||!first.stream)]
+  const rank=l=>station.prefix===preferred?.prefix&&String(l?.id??first.d.provider??'')===preferred.id?1:0
+  choices.sort((a,b)=>rank(b)-rank(a))
+  for(const line of choices.slice(0,5)){
+   if(signal.aborted)throw Error('已取消')
+   let result=first
+   if(line){
+    try{result=await limited(signal,8000,()=>resolveStation(station,ctx,line.id,first.d))}
+    catch{continue}
+   }
+   const {stream,d}=result
+   if(!stream||excluded.has(stream)||signal.aborted)continue
+   const route={prefix:station.prefix,id:String(line?.id??d.provider??'')}
+   return {stream,d,route,station:station.name}
+  }
+  throw Error('没有其他线路')
+ }
+ const first=stations.find(s=>s.prefix===preferred?.prefix)
+ if(first){
+  try{return await attempt(first)}catch{}
+ }
+ const rest=stations.filter(s=>s!==first).sort((a,b)=>Number(needsBrowser(a))-Number(needsBrowser(b)))
+ async function worker(){
+  while(rest.length&&!signal.aborted){
+   try{return await attempt(rest.shift())}catch{}
+  }
+  throw Error('没有可投屏的线路')
+ }
+ return Promise.any(Array.from({length:Math.min(validProbeLimit(config.probeLimit),rest.length)},worker))
 }

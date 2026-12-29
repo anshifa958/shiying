@@ -181,9 +181,12 @@ final class Renderer {
     }
     static final class Position {
         static final Position UNKNOWN=new Position(-1,false),OTHER=new Position(-2,false);
-        final int seconds;
+        final int seconds,duration;
         final boolean matches;
-        Position(int seconds,boolean matches){this.seconds=seconds;this.matches=matches;}
+        Position(int seconds,boolean matches){this(seconds,matches,0);}
+        Position(int seconds,boolean matches,int duration){
+            this.seconds=seconds;this.matches=matches;this.duration=duration;
+        }
     }
     private static String parameter(Element reply,String name)throws IOException{
         NodeList fields=reply.getElementsByTagNameNS("*",name);
@@ -199,7 +202,7 @@ final class Renderer {
         String track=parameter(reply,"TrackURI");
         boolean known=expectedUrl!=null&&!track.isEmpty()&&!"NOT_IMPLEMENTED".equalsIgnoreCase(track);
         if(known&&!track.equals(expectedUrl))return Position.OTHER;
-        return new Position(seconds(parameter(reply,"RelTime")),known);
+        return new Position(seconds(parameter(reply,"RelTime")),known,seconds(parameter(reply,"TrackDuration")));
     }
     String state()throws IOException{return parameter(soap("GetTransportInfo",""),"CurrentTransportState");}
 

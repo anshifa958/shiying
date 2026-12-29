@@ -3,7 +3,7 @@ function bindWatchHistory(){
  const key='watchHistory.v1'
  const v=$('video'),panel=$('historyDialog'),confirm=$('historyConfirm')
  const list=$('historyList'),status=$('historyStatus')
- let remoteTime=null
+ let remoteTime=null,remoteDuration=0
  let pending=null,current=null,lastWrite=0,suppressed=false
  let managing=false,items=[],removing=[],pausedToken=null
  const selectedIds=new Set()
@@ -33,14 +33,14 @@ function bindWatchHistory(){
  function save(){
   if(!current||suppressed)return
   lastWrite=Date.now()
-  const duration=Number.isFinite(v.duration)?v.duration:0
+  const duration=remoteDuration||(Number.isFinite(v.duration)?v.duration:0)
   const position=remoteTime??(Number.isFinite(v.currentTime)?v.currentTime:0)
-  const complete=v.ended||(duration>0&&position>=duration-2)
+  const complete=(remoteTime==null&&v.ended)||(duration>0&&position>=duration-2)
   const row={...current,time:lastWrite,duration,position:complete?0:position,complete}
   write([row,...read().filter(r=>r.id!==current.id)])
  }
- function playing(){
-  if(!pending||suppressed||current||v.paused||!v.videoWidth)return
+ function playing(tv=false){
+  if(!pending||suppressed||current||(!tv&&(v.paused||!v.videoWidth)))return
   // Switching routes can change the reported episode, even for the same page.
   if(pending.id){current=pending;save();return}
   const title=$('title').textContent
@@ -49,13 +49,15 @@ function bindWatchHistory(){
   current=pending={...pending,name,title,episode,id:JSON.stringify([pending.url,String(episode??'')])}
   save()
  }
- function remote(seconds){
+ function remote(seconds,duration=0){
   remoteTime=seconds
-  if(seconds!=null&&(Date.now()-lastWrite>=5000||seconds>=v.duration))save()
+  remoteDuration=seconds==null?0:duration
+  if(seconds!=null&&(Date.now()-lastWrite>=5000||(duration>0&&seconds>=duration)))save()
  }
  function detach(){
   save()
   remoteTime=null
+  remoteDuration=0
   current=null
  }
  v.addEventListener('timeupdate',()=>{if(current&&Date.now()-lastWrite>=5000)save()})

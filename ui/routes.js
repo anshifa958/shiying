@@ -378,7 +378,7 @@ function makeSession(ctx){
    if(other)choose(other)
    else $('message').textContent='当前线路播放失败，正在寻找备用线路…'
    refresh()
-  })
+  },r.meta.duration)
  }
  function addRoute(g,line,primary){
   const button=el('button'),status=el('small')

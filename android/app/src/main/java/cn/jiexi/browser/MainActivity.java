@@ -18,6 +18,7 @@ public class MainActivity extends Activity {
     static final String ROOT="https://app.shiying.invalid/";
     static final String UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36";
     WebView ui,web,listing;
+    volatile boolean foreground;
     final android.util.SparseArray<WebView> probes=new android.util.SparseArray<>();
     void endProbe(int id,String media){
         WebView v=probes.get(id);
@@ -255,6 +256,7 @@ public class MainActivity extends Activity {
         if(!isDestroyed()&&!isFinishing())ui.evaluateJavascript(js,null);
     }
     final class Bridge {
+        @JavascriptInterface public boolean isForeground(){return foreground;}
         @JavascriptInterface public boolean supportsCast(){return true;}
         @JavascriptInterface public boolean supportsSystemLevels(){return true;}
         @JavascriptInterface public void send(String msg){
@@ -341,11 +343,26 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed(){if(fullscreen!=null)exitFull();else run("window.back()");}
     @Override protected void onPause(){
+        foreground=false;
         levels.pause();
-        super.onPause();cancelProbes();ui.onPause();web.onPause();
+        cast.lifecycle();
+        super.onPause();
+        // Only the local UI and its URL resolvers are needed for remote playback.
+        if(!cast.active())castClosed();
+        web.onPause();
         run("document.querySelector('video').pause()");
     }
-    @Override protected void onResume(){super.onResume();ui.onResume();levels.resume();if(web.isShown())web.onResume();}
+    void castClosed(){
+        if(foreground||isDestroyed()||isFinishing())return;
+        cancelProbes();
+        ui.onPause();
+    }
+    @Override protected void onResume(){
+        super.onResume();
+        foreground=true;
+        ui.onResume();levels.resume();cast.lifecycle();
+        if(web.isShown())web.onResume();
+    }
     @Override protected void onDestroy(){
         cast.close();cancelProbes();workers.shutdownNow();frame.removeAllViews();ui.destroy();web.destroy();if(listing!=null)listing.destroy();super.onDestroy();
     }
