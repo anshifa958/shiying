@@ -146,6 +146,20 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.tap('#castList button')
   assert p.evaluate("command('castStart').id===other&&command('castStart').body.position===599")
   p.evaluate("castEvent(other,'started','');castEvent(other,'poll','PLAYING|70|true')")
+  p.evaluate("castEvent(other,'prepare','')")
+  until("!!command('castQueue')")
+  first,queued=p.evaluate("[command('castStart'),command('castQueue')]")
+  p.reload()
+  p.evaluate("""([first,next])=>{
+   restoreCast(first.id,'卧室电视',first.url,first.body,70,600,false,true,next.url,next.body)
+  }""",[first,queued])
+  assert p.is_visible('#castRemote') and p.inner_text('#castTime')=='01:10'
+  p.evaluate("""([first,next])=>{
+   castEvent(first.id,'advanced',String(next.body.next))
+   castEvent(next.body.next,'started','')
+   castEvent(next.body.next,'poll','PLAYING|3|true|600')
+  }""",[first,queued])
+  assert p.evaluate("requestedEpisode===2&&video.paused&&!calls.some(c=>['castStart','castSwitch','castStop'].includes(c.cmd))")
   p.tap('#castStop')
   assert not errors,errors
   p.close()

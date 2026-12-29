@@ -350,4 +350,5 @@ $('address').onsearch=()=>{if(!$('address').value&&term&&mode==='start')returnTo
 window.addEventListener('resize',layout)
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')&&(mode!=='start'||term)&&!document.fullscreenElement)window.back()})
 view('start')
+if(casting)send('castReady')
 load()

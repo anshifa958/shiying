@@ -104,6 +104,22 @@ public final class RendererTest {
         c.observe("PLAYING",edge,0);
         check(c.duration==120&&c.needsPower(),"TV duration and background power");
         check(c.observe("STOPPED",Position.UNKNOWN,1500)==CastProgress.Result.END,"confirmed end");
+        CastProgress reset=new CastProgress(1440,0);
+        reset.observe("PLAYING",new Position(1437,true),0);
+        reset.observe("PLAYING",new Position(0,false),800);
+        reset.observe("TRANSITIONING",Position.UNKNOWN,1500);
+        check(reset.observe("NO_MEDIA_PRESENT",Position.UNKNOWN,2800)==CastProgress.Result.END,"clock cleared before stop");
+        reset.observe("PLAYING",new Position(1433,true),4000);
+        check(reset.observe("STOPPED",new Position(1440,true),8000)==CastProgress.Result.END,"last timestamp in STOPPED");
+        reset.observe("PLAYING",new Position(1439,true),10000);
+        reset.observe("PLAYING",new Position(42,true),11500);
+        check(reset.observe("STOPPED",Position.UNKNOWN,12000)==CastProgress.Result.STOP,"seek back cancels end");
+        reset.observe("PLAYING",new Position(1439,true),15000);
+        check(reset.observe("PLAYING",new Position(1440,true),16500)==CastProgress.Result.CONTINUE,"final frame grace");
+        check(reset.observe("PLAYING",new Position(1440,true),19000)==CastProgress.Result.END,"receiver stuck at final frame");
+        reset.observe("PLAYING",new Position(1439,true),20000);
+        reset.observe("TRANSITIONING",Position.UNKNOWN,24000);
+        check(reset.observe("STOPPED",Position.UNKNOWN,26500)==CastProgress.Result.STOP,"transition does not refresh stale end");
         c.observe("PLAYING",edge,3000);
         c.unavailable();
         check(c.observe("STOPPED",Position.UNKNOWN,4500)==CastProgress.Result.STOP,"no advance after disconnect");
@@ -162,11 +178,17 @@ public final class RendererTest {
             Position p=c.position();
             check(p.duration==120,"duration for background advance");
             check(p.matches&&p.seconds==119,"position");
+            tv.reply("GetPositionInfo","<TrackURI>NOT_IMPLEMENTED</TrackURI><AbsTime>00:01:59</AbsTime>");
+            tv.reply("GetMediaInfo","<CurrentURI>"+escape(url)+"</CurrentURI>");
+            Position verified=c.sample("PLAYING");
+            check(verified.matches&&verified.seconds==119,"receiver supplies CurrentURI and AbsTime only");
+            tv.replies.add("HTTP/1.1 500 Error\r\n\r\n");
+            check(c.sample("STOPPED")==Position.UNKNOWN,"position no longer available after stop");
             if(hls){
                 tv.position(URL,"00:00:20");reject(c::position,"takeover");
                 int n=tv.requests.size();c.stop();check(c.taken()&&tv.requests.size()==n,"no stop on takeover");
             }else{
-                tv.position(url,"00:02:00");tv.reply("Stop","");c.stop();tv.request(base+11,"Stop");
+                tv.position(url,"00:02:00");tv.reply("Stop","");c.stop();tv.request(tv.requests.size()-1,"Stop");
             }
         }
         check(tv.closed==tv.requests.size(),"no socket leaks");

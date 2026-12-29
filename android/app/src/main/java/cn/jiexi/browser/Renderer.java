@@ -196,13 +196,17 @@ final class Renderer {
             throw new IOException("Ambiguous transport response");
         return value.getTextContent().trim();
     }
-    /** Missing TrackURI still allows controls, but is never evidence of which video was watched. */
+    private static boolean hasUri(String uri){
+        return !uri.isEmpty()&&!"NOT_IMPLEMENTED".equalsIgnoreCase(uri)&&!"0".equals(uri);
+    }
     Position inspect(String expectedUrl)throws IOException{
         Element reply=soap("GetPositionInfo","");
         String track=parameter(reply,"TrackURI");
-        boolean known=expectedUrl!=null&&!track.isEmpty()&&!"NOT_IMPLEMENTED".equalsIgnoreCase(track);
+        boolean known=expectedUrl!=null&&hasUri(track);
         if(known&&!track.equals(expectedUrl))return Position.OTHER;
-        return new Position(seconds(parameter(reply,"RelTime")),known,seconds(parameter(reply,"TrackDuration")));
+        int time=seconds(parameter(reply,"RelTime"));
+        if(time<0)time=seconds(parameter(reply,"AbsTime"));
+        return new Position(time,known,seconds(parameter(reply,"TrackDuration")));
     }
     String state()throws IOException{return parameter(soap("GetTransportInfo",""),"CurrentTransportState");}
 
@@ -228,6 +232,23 @@ final class Renderer {
             Position p=guarded.inspect(url);
             if(p==Position.OTHER){taken=true;throw new IOException("Track changed");}
             return p;
+        }
+        Position sample(String state)throws IOException{
+            Position p;
+            try{p=position();}
+            catch(IOException unavailable){
+                // Some TVs discard position information before reporting the end.
+                if(!taken&&(CastProgress.stopped(state)||"TRANSITIONING".equals(state)))return Position.UNKNOWN;
+                throw unavailable;
+            }
+            if(p.matches||p.seconds<=0)return p;
+            // A missing TrackURI is not a match. Ask for the transport URI instead.
+            String current;
+            try{current=parameter(guarded.soap("GetMediaInfo",""),"CurrentURI");}
+            catch(IOException unsupported){return p;}
+            if(!hasUri(current))return p;
+            if(!url.equals(current)){taken=true;throw new IOException("Track changed");}
+            return new Position(p.seconds,true,p.duration);
         }
         String state()throws IOException{return guarded.state();}
         void play()throws IOException{position();guarded.play();}

@@ -8,14 +8,19 @@ import android.media.VolumeProvider;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.*;
-import java.lang.ref.WeakReference;
 import static android.media.session.PlaybackState.*;
 
 /** Lives only for an explicitly selected TV. Never restores a cast on process restart. */
 public final class CastService extends Service {
     private static final String CHANNEL="tv_cast";
     private static final int ID=149;
-    private static WeakReference<CastManager> owner=new WeakReference<>(null);
+    // Retain the live transport, not a destroyed Activity. Nothing is written to disk.
+    private static CastManager owner;
+    static CastManager connect(MainActivity activity){
+        if(owner==null||!owner.active())return new CastManager(activity);
+        owner.attach(activity);
+        return owner;
+    }
     private static CastService service;
     private PowerManager.WakeLock cpu;
     private MediaSession transport;
@@ -24,17 +29,17 @@ public final class CastService extends Service {
     private long renewed;
     private static boolean starting;
     static void attach(MainActivity a,CastManager cast){
-        if(service!=null||starting){owner=new WeakReference<>(cast);cast.updateService();return;}
+        if(service!=null||starting){owner=cast;cast.updateService();return;}
         if(!a.foreground)return;
-        owner=new WeakReference<>(cast);
+        owner=cast;
         starting=true;
         try{a.startForegroundService(new Intent(a,CastService.class));}
-        catch(RuntimeException unavailable){starting=false;owner.clear();cast.serviceDenied();}
+        catch(RuntimeException unavailable){starting=false;owner=null;cast.serviceDenied();}
     }
-    static boolean owns(CastManager cast){return owner.get()==cast&&service!=null;}
+    static boolean owns(CastManager cast){return owner==cast&&(service!=null||starting);}
     static void update(CastManager cast,boolean needed,boolean paused,boolean buffering,
                        String title,String device,int duration,int at,boolean previous,boolean next){
-        if(!owns(cast))return;
+        if(owner!=cast||service==null)return;
         service.power(needed);
         service.publish(paused,buffering,title,device,duration,at,previous,next);
     }
@@ -75,8 +80,8 @@ public final class CastService extends Service {
         }
     }
     static void detach(CastManager cast){
-        if(owner.get()!=cast)return;
-        owner.clear();
+        if(owner!=cast)return;
+        owner=null;
         if(service!=null){
             CastService old=service;service=null;
             old.power(false);old.transport.setActive(false);
@@ -94,7 +99,7 @@ public final class CastService extends Service {
         transport=new MediaSession(this,"ShiYingCast");
         transport.setPlaybackToRemote(new VolumeProvider(VolumeProvider.VOLUME_CONTROL_FIXED,1,1){});
         transport.setCallback(new MediaSession.Callback(){
-            private CastManager current(){return service==CastService.this?owner.get():null;}
+            private CastManager current(){return service==CastService.this?owner:null;}
             @Override public void onPlay(){CastManager c=current();if(c!=null)c.remotePlay(true);}
             @Override public void onPause(){CastManager c=current();if(c!=null)c.remotePlay(false);}
             @Override public void onSeekTo(long ms){CastManager c=current();if(c!=null)c.remoteSeek(ms);}
@@ -133,7 +138,7 @@ public final class CastService extends Service {
     }
     @Override public int onStartCommand(Intent intent,int flags,int id){
         starting=false;
-        CastManager cast=owner.get();
+        CastManager cast=owner;
         if(cast==null||!cast.active()){stopSelf(id);return START_NOT_STICKY;}
         if(intent!=null&&"stop".equals(intent.getAction())){
             cast.remoteStop();stopSelf(id);return START_NOT_STICKY;
@@ -154,7 +159,7 @@ public final class CastService extends Service {
             if(Build.VERSION.SDK_INT>=29)startForeground(ID,status,ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
                 |ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(ID,status);
-        }catch(RuntimeException denied){owner.clear();cast.serviceDenied();stopSelf(id);return START_NOT_STICKY;}
+        }catch(RuntimeException denied){owner=null;cast.serviceDenied();stopSelf(id);return START_NOT_STICKY;}
         service=this;cast.updateService();
         return START_NOT_STICKY;
     }
@@ -162,7 +167,7 @@ public final class CastService extends Service {
     @Override public void onDestroy(){
         power(false);
         transport.setCallback(null);transport.release();
-        if(service==this){service=null;owner.clear();}
+        if(service==this){service=null;owner=null;}
         super.onDestroy();
     }
 }

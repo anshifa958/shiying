@@ -8,7 +8,7 @@ function bindCast(){
  const settings=remote.querySelector('.cast-settings')
  let scanId=0
  let token=0,media='',phase='idle',position=0,paused=false,dragging=false
- let ended=false,entries=[],current=-1,queued,lookup,metadata
+ let ended=false,entries=[],current=-1,queued,previousQueue,lookup,metadata
  const failed=new Set()
  const active=()=>phase==='starting'||phase==='remote'||phase==='switching'
  function clock(n){
@@ -101,6 +101,13 @@ function bindCast(){
  function flags(index=current){
   return {previous:index>0,hasNext:index>=0&&index+1<entries.length,auto:$('castAutoNext').checked}
  }
+ // The foreground service keeps only enough catalogue data to rebuild the controls.
+ function snapshot(index=current,route=lastRoute,result=data){
+  const episodes=entries.map(({episode,label})=>({episode,label}))
+  const pages=series.map(({url,title})=>({url,title}))
+  const selected=result.selected?.contentId||stationCache.get(route?.prefix)?.selected?.contentId
+  return {index,route,selected,episodes,pages,source,nameHint,coverHint}
+ }
  function syncOptions(){
   if(phase!=='remote')return
   if(!flags().auto)cancelLookup()
@@ -133,7 +140,7 @@ function bindCast(){
   status.textContent='正在连接电视…'
   duration(length)
   progress(at)
-  const body={title:$('title').textContent,position,hls:isHls(media),duration:+range.max,...flags()}
+  const body={title:$('title').textContent,position,hls:isHls(media),duration:+range.max,context:snapshot(),...flags()}
   if(adopt)token=adopt
   else if(switching){
    const old=token
@@ -141,10 +148,10 @@ function bindCast(){
    send('castSwitch',media,body,old)
   }else send('castStart',media,{...body,index},token)
  }
- function cancelLookup(){
+ function cancelLookup(keepQueue=false){
   lookup?.abort()
   lookup=null
-  queued=null
+  if(!keepQueue)queued=previousQueue=null
  }
  function target(index){
   const item=entries[index],explicit=!series.length&&item!=null
@@ -154,7 +161,7 @@ function bindCast(){
  async function resolve(index,prepare=false,retry=false,stall=false){
   const ctx=target(index)
   if(!prepare)switching()
-  cancelLookup()
+  cancelLookup(prepare)
   const task=lookup=new AbortController(),signal=task.signal
   const excluded=new Set(retry?failed:[])
   if(media)excluded.add(media)
@@ -166,18 +173,20 @@ function bindCast(){
    const item={...result,ctx,title}
    if(prepare){
     if(!flags().auto||phase!=='remote')return
+    previousQueue=queued
     queued={...item,id:++serial}
-    send('castQueue',stream,{title,hls:isHls(stream),duration:item.duration,next:queued.id,...flags(index)},token)
+    send('castQueue',stream,{title,hls:isHls(stream),duration:item.duration,next:queued.id,
+     context:snapshot(index,item.route,d),...flags(index)},token)
    }else install(item,retry)
   }catch{
-   if(signal.aborted||lookup!==task||prepare)return
+   if(signal.aborted||lookup!==task)return
+   if(prepare){send('castPrepareFailed','',null,token);return}
    if(stall)keepCurrent()
    else resumeLocal('未找到可投屏的备用线路，请重新检测')
   }finally{task.abort();if(lookup===task)lookup=null}
  }
- function install(item,retry=false,adopt=0){
+ function install(item,retry=false,adopt=0,at=retry?position:0){
   const {ctx,d,stream,route,station,title}=item
-  const at=retry?position:0
   phase='switching'
   if(!retry)failed.clear()
   stop(true)
@@ -200,6 +209,27 @@ function bindCast(){
   media=stream
   button.hidden=false
   start(null,at,item.duration,adopt)
+ }
+ window.restoreCast=(id,name,url,body,at,total,isPaused,auto,nextUrl,next)=>{
+  if(active()||!body.context?.route)return
+  serial=Math.max(serial,id,next?.next||0)
+  const saved=body.context
+  series=saved.pages;entries=saved.episodes;source=saved.source
+  nameHint=saved.nameHint;coverHint=saved.coverHint
+  $('castName').textContent=name
+  $('castAutoNext').checked=auto
+  function restore(stream,info){
+   const {index,route,selected}=info.context
+   const ctx=target(index)
+   const d={selected_episode:ctx.ep,selected:{contentId:selected},episode_options:entries}
+   const station=stationConfig().find(s=>s.prefix===route.prefix)?.name||'投屏'
+   return {ctx,route,d,station,stream,title:info.title,duration:info.duration,id:info.next}
+  }
+  view('player')
+  install({...restore(url,body),duration:total},false,id,at)
+  if(auto&&nextUrl&&next?.context)queued=restore(nextUrl,next)
+  window.castEvent(id,'started','')
+  state(isPaused?'PAUSED_PLAYBACK':'PLAYING')
  }
  function choose(index){
   if(!active()||phase==='switching'||!entries[index])return
@@ -310,8 +340,9 @@ function bindCast(){
    if(type==='prepare'&&flags().auto&&flags().hasNext)resolve(current+1,true)
    if(type==='advanced'){
     finish(true)
-    if(queued?.id!==+text){send('castStop','',null,+text);return resumeLocal('投屏队列已变更')}
-    install(queued,false,+text)
+    const item=queued?.id===+text?queued:previousQueue
+    if(item?.id!==+text){send('castStop','',null,+text);return resumeLocal('投屏队列已变更')}
+    install(item,false,+text)
    }
    if(type==='advance'){
     finish(true)

@@ -10,7 +10,8 @@ import java.util.concurrent.Executors;
 
 /** UI thread owns the chooser. All AVTransport calls use one queue, including episode changes. */
 final class CastManager {
-    private final MainActivity activity;
+    private MainActivity activity;
+    private boolean restoring;
     private final ExecutorService commands=Executors.newSingleThreadExecutor();
     private final ArrayList<Renderer> devices=new ArrayList<>();
     private CastSearch search;
@@ -20,11 +21,26 @@ final class CastManager {
     private volatile int session;
 
     CastManager(MainActivity owner){activity=owner;}
+    void attach(MainActivity screen){
+        endSearch();
+        activity=screen;
+        restoring=true;
+    }
+    void release(MainActivity screen){
+        if(activity!=screen)return;
+        endSearch();
+        if(!screen.isFinishing()&&active()&&CastService.owns(this)){
+            activity=null;
+            updateService();
+            return;
+        }
+        disconnect();
+        commands.shutdown();
+    }
 
     private void event(int token,String type,String text){
-        activity.runOnUiThread(()->{
-            if(session==token||scanId==token)activity.run("window.castEvent("+token+","+JSONObject.quote(type)+","+JSONObject.quote(text)+")");
-        });
+        if(activity!=null&&!restoring&&(session==token||scanId==token))
+            activity.run("window.castEvent("+token+","+JSONObject.quote(type)+","+JSONObject.quote(text)+")");
     }
     private void endSearch(){
         if(search!=null){search.close();search=null;}
@@ -37,14 +53,14 @@ final class CastManager {
         search=task;
         activity.workers.execute(()->{
             try{
-                task.discover(found->activity.runOnUiThread(()->{
+                task.discover(found->main.post(()->{
                     if(search!=task||scanId!=token)return;
                     devices.add(found);
                     event(token,"device",found.name+"\n"+found.host+"\n"+(device!=null&&device.control.equals(found.control)));
                 }));
-                event(token,"done","");
+                main.post(()->{if(search==task)event(token,"done","");});
             }catch(Exception e){
-                event(token,"scanError",e instanceof java.io.IOException?e.getMessage():"搜索失败，请检查局域网权限");
+                main.post(()->{if(search==task)event(token,"scanError",e instanceof java.io.IOException?e.getMessage():"搜索失败，请检查局域网权限");});
             }
         });
     }
@@ -53,22 +69,23 @@ final class CastManager {
     private final Runnable pollTask=this::poll;
     private final Runnable expired=()->finish("error","投屏连接超时");
     private CastProgress progress;
-    private String title,queuedUrl;
-    private JSONObject queued;
-    private boolean previous,next,auto,preparing,changing,stopped;
+    private String title,queuedUrl,playingUrl;
+    private JSONObject queued,playingData;
+    private boolean previous,next,auto,preparing,changing,stopped,awaitingNext;
+    private int prepareFailures;
     private int revision,advancedFrom;
     private long startedAt,queuedAt;
 
     boolean active(){return session!=0&&!stopped;}
     void lifecycle(){
         if(!active())return;
-        if(activity.foreground&&!CastService.owns(this))CastService.attach(activity,this);
+        if(activity!=null&&activity.foreground&&!CastService.owns(this))CastService.attach(activity,this);
         updateService();
     }
     void serviceDenied(){event(session,"warning","系统未允许后台投屏，请保持拾映在前台");}
     void updateService(){
         if(!active()||progress==null)return;
-        CastService.update(this,!activity.foreground&&progress.needsPower(),progress.paused,
+        CastService.update(this,(activity==null||!activity.foreground)&&progress.needsPower(),progress.paused,
             changing||progress.misses>=3,title,device.name,progress.duration,progress.position,
             previous&&!changing,next&&!changing);
     }
@@ -92,12 +109,15 @@ final class CastManager {
         if(!auto||!next)clearQueue();
         updateService();
     }
-    private void clearQueue(){queued=null;queuedUrl=null;preparing=false;}
+    private void clearQueue(){
+        queued=null;queuedUrl=null;preparing=false;prepareFailures=0;
+    }
     private void waitForSwitch(){
         revision++;
         main.removeCallbacks(pollTask);
         main.removeCallbacks(expired);
         clearQueue();
+        awaitingNext=false;
         changing=true;
         main.postDelayed(expired,60000);
         updateService();
@@ -111,6 +131,8 @@ final class CastManager {
         Renderer.Control old=link;
         Renderer.Control current=device.new Control(url,()->session==token);
         link=current;
+        playingUrl=url;
+        playingData=data;
         title=data.optString("title","拾映");
         final String label=title;
         int at=data.optInt("position");
@@ -161,7 +183,7 @@ final class CastManager {
             if(current!=link)return;
             try{
                 String state=current.state();
-                Renderer.Position sample=current.position();
+                Renderer.Position sample=current.sample(state);
                 main.post(()->{
                     if(current==link&&check==revision)observe(state,sample);
                 });
@@ -184,7 +206,7 @@ final class CastManager {
         if(result==CastProgress.Result.END||result==CastProgress.Result.STOP){
             boolean complete=result==CastProgress.Result.END;
             if(complete&&auto&&next){
-                if(queued!=null&&now-queuedAt<180000){
+                if(queued!=null){
                     JSONObject item=queued;
                     String url=queuedUrl;
                     advancedFrom=session;
@@ -193,6 +215,7 @@ final class CastManager {
                     start(session,url,item,true);
                 }else{
                     waitForSwitch();
+                    awaitingNext=true;
                     event(session,"advance","");
                 }
             }else{
@@ -200,6 +223,7 @@ final class CastManager {
                 clearQueue();
                 CastService.detach(this);
                 event(session,complete?"complete":"stopped","");
+                if(activity==null)commands.shutdown();
             }
             return;
         }
@@ -207,15 +231,17 @@ final class CastManager {
            now-startedAt>18000&&("STOPPED".equals(state)||"NO_MEDIA_PRESENT".equals(state)))){
             recover("电视播放卡顿");return;
         }
-        if(queued!=null&&now-queuedAt>=180000)clearQueue();
-        if(auto&&next&&!preparing&&p.matches&&"PLAYING".equals(state)&&p.seconds>0&&
-           progress.duration>0&&progress.duration-p.seconds<=90){
+        boolean ending=progress.duration>0&&progress.duration-p.seconds<=90;
+        // Prepare while the resolver is still alive. Refresh long-lived URLs near the end.
+        boolean needQueue=queued==null||ending&&now-queuedAt>=180000;
+        if(activity!=null&&!restoring&&auto&&next&&!preparing&&p.matches&&"PLAYING".equals(state)&&p.seconds>0&&
+           needQueue&&(prepareFailures==0||prepareFailures==1&&ending)){
             preparing=true;
             event(session,"prepare","");
         }
         event(session,"poll",state+"|"+p.seconds+"|"+p.matches+"|"+progress.duration);
         updateService();
-        later(1500);
+        later(ending&&progress.duration-p.seconds<=10?700:1500);
     }
     private void command(String cmd,int seconds){
         if(!active()||changing)return;
@@ -250,7 +276,19 @@ final class CastManager {
             }
         });
     }
-    void handle(JSONObject message){
+    void handle(MainActivity screen,JSONObject message){
+        if(activity!=screen)return;
+        if("castReady".equals(message.optString("cmd"))){
+            restoring=false;
+            if(active()&&playingData!=null){
+                screen.run("window.restoreCast("+session+","+JSONObject.quote(device.name)+","+
+                    JSONObject.quote(playingUrl)+","+playingData+","+progress.position+","+progress.duration+","+
+                    progress.paused+","+auto+","+JSONObject.quote(queuedUrl==null?"":queuedUrl)+","+queued+")");
+                preparing=false;
+                if(awaitingNext)event(session,"advance","");
+            }
+            return;
+        }
         int token=message.optInt("id");
         if(token<=0)return;
         String cmd=message.optString("cmd"),url=message.optString("url");
@@ -285,9 +323,14 @@ final class CastManager {
             updateService();later(0);return;
         }
         if(cmd.equals("castSwitching")){waitForSwitch();return;}
+        if(cmd.equals("castPrepareFailed")&&preparing){
+            preparing=false;
+            prepareFailures++;
+            return;
+        }
         if(cmd.equals("castQueue")&&preparing&&auto&&next&&data!=null&&
            data.optInt("next")>token&&Renderer.castable(url)){
-            queued=data;queuedUrl=url;queuedAt=SystemClock.elapsedRealtime();return;
+            queued=data;queuedUrl=url;queuedAt=SystemClock.elapsedRealtime();preparing=false;prepareFailures=0;return;
         }
         if(cmd.equals("castPlay")||cmd.equals("castPause")||cmd.equals("castSeek"))
             command(cmd,message.optInt("body"));
@@ -302,7 +345,8 @@ final class CastManager {
         Renderer.Control old=link;
         link=null;
         if(old!=null)commands.execute(old::stop);
-        activity.castClosed();
+        playingData=null;playingUrl=null;
+        if(activity!=null)activity.castClosed();
+        else commands.shutdown();
     }
-    void close(){disconnect();commands.shutdown();}
 }

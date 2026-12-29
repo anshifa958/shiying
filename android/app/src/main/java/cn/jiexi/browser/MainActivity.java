@@ -19,13 +19,25 @@ public class MainActivity extends Activity {
     static final String UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36";
     WebView ui,web,listing;
     volatile boolean foreground;
+    private boolean rebuilding;
+    // Several WebViews can share a renderer. Rebuild the screen once and leave
+    // the independent foreground transport attached to the TV.
+    private class CastWebClient extends WebViewClient {
+        @Override public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail){
+            if(rebuilding)return true;
+            if(!cast.active()||isFinishing()||isDestroyed())return false;
+            rebuilding=true;
+            recreate();
+            return true;
+        }
+    }
     final android.util.SparseArray<WebView> probes=new android.util.SparseArray<>();
     void endProbe(int id,String media){
         WebView v=probes.get(id);
         if(v==null)return;
         probes.remove(id);
         frame.removeView(v);
-        v.stopLoading();
+        if(!rebuilding)v.stopLoading();
         v.destroy();
         if(media!=null)run("reply("+id+","+JSONObject.quote(media)+",'')");
     }
@@ -49,7 +61,7 @@ public class MainActivity extends Activity {
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         view.setWebChromeClient(new WebChromeClient());
         view.setDownloadListener((a,b,c,d,e)->{});
-        view.setWebViewClient(new WebViewClient(){
+        view.setWebViewClient(new CastWebClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 Uri uri=r.getUrl();
                 return !"https".equals(uri.getScheme())||
@@ -79,7 +91,7 @@ public class MainActivity extends Activity {
             run("reply("+id+",'','已取消')");
         }
     }
-    final CastManager cast=new CastManager(this);
+    CastManager cast;
     PlayerLevels levels;
     String reader;
     void loadListing(String url){
@@ -95,7 +107,7 @@ public class MainActivity extends Activity {
             s.setAllowFileAccess(false);s.setAllowContentAccess(false);
             s.setUserAgentString(UA);
             s.setUseWideViewPort(true);
-            listing.setWebViewClient(new WebViewClient(){
+            listing.setWebViewClient(new CastWebClient(){
                 @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                     return r.isForMainFrame()&&!r.getUrl().toString().startsWith("https://www.youku.com/ku/web");
                 }
@@ -139,6 +151,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        cast=CastService.connect(this);
         levels=new PlayerLevels(this);
         frame=new FrameLayout(this);
         frame.setBackgroundColor(0xff101218);
@@ -158,7 +171,7 @@ public class MainActivity extends Activity {
         web.getSettings().setLoadWithOverviewMode(true);
         web.getSettings().setBuiltInZoomControls(true);
         web.getSettings().setDisplayZoomControls(false);
-        web.setWebViewClient(new WebViewClient(){
+        web.setWebViewClient(new CastWebClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                 return !valid(req.getUrl().toString());
             }
@@ -166,7 +179,7 @@ public class MainActivity extends Activity {
                 if(valid(url)&&web.getVisibility()==View.VISIBLE)run("visited("+JSONObject.quote(url)+")");
             }
         });
-        ui.setWebViewClient(new WebViewClient(){
+        ui.setWebViewClient(new CastWebClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
             @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
                 String u=r.getUrl().toString();
@@ -263,7 +276,7 @@ public class MainActivity extends Activity {
         return url!=null&&(url.startsWith("https://")||url.startsWith("http://"))&&Uri.parse(url).getHost()!=null;
     }
     void run(String js){
-        if(!isDestroyed()&&!isFinishing())ui.evaluateJavascript(js,null);
+        if(!rebuilding&&!isDestroyed()&&!isFinishing())ui.evaluateJavascript(js,null);
     }
     final class Bridge {
         @JavascriptInterface public boolean isForeground(){return foreground;}
@@ -290,8 +303,9 @@ public class MainActivity extends Activity {
                         runOnUiThread(()->run(js));
                     });
                 }else runOnUiThread(()->{
+                    if(rebuilding)return;
                     if(cmd.startsWith("level")){if(!isDestroyed()&&!isFinishing())levels.handle(m);return;}
-                    if(cmd.startsWith("cast")){if(!isDestroyed()&&!isFinishing())cast.handle(m);return;}
+                    if(cmd.startsWith("cast")){if(!isDestroyed()&&!isFinishing())cast.handle(MainActivity.this,m);return;}
                     switch(cmd){
                     case "mediaProbe":probe(m.optInt("id"),url);break;
                     case "cancelProbe":endProbe(m.optInt("id"),null);break;
@@ -368,23 +382,25 @@ public class MainActivity extends Activity {
         levels.pause();
         cast.lifecycle();
         super.onPause();
+        if(rebuilding)return;
         // Only the local UI and its URL resolvers are needed for remote playback.
         if(!cast.active())castClosed();
         web.onPause();
         run("document.querySelector('video').pause()");
     }
     void castClosed(){
-        if(foreground||isDestroyed()||isFinishing())return;
+        if(rebuilding||foreground||isDestroyed()||isFinishing())return;
         cancelProbes();
         ui.onPause();
     }
     @Override protected void onResume(){
         super.onResume();
+        if(rebuilding)return;
         foreground=true;
         ui.onResume();levels.resume();cast.lifecycle();
         if(web.isShown())web.onResume();
     }
     @Override protected void onDestroy(){
-        cast.close();cancelProbes();workers.shutdownNow();frame.removeAllViews();ui.destroy();web.destroy();if(listing!=null)listing.destroy();super.onDestroy();
+        cast.release(this);cancelProbes();workers.shutdownNow();frame.removeAllViews();ui.destroy();web.destroy();if(listing!=null)listing.destroy();super.onDestroy();
     }
 }
