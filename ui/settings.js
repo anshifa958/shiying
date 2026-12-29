@@ -3,7 +3,7 @@ function bindStationSettings(){
  const name=$('stationName'),prefix=$('prefix'),type=$('type'),error=$('stationError')
  const asDefault=$('asDefault'),add=$('addStation')
  const limit=$('probeLimit')
- for(let i=1;i<=maxProbeLimit;i++)limit.add(new Option(String(i),i))
+ for(const n of probeLimits)limit.add(new Option(String(n),n))
  let draft,chosen,editing,removed
  function explainMode(){
   $('parallelHint').textContent=$('parallel').checked?'向预置站和自定义站同时发送片名或播放页链接':'仅向默认解析站发送片名或播放页链接'
@@ -134,7 +134,7 @@ function bindStationSettings(){
  $('save').onclick=()=>{
   if(!commit())return
   const next={prefix:chosen,removed:presets.filter(p=>removed.has(p)),type:draft.find(c=>c.prefix===chosen)?.type||'auto',
-   parallel:$('parallel').checked,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
+   parallel:$('parallel').checked,probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
   try{localStorage.setItem('config',JSON.stringify(next))}
   catch{return alert('保存失败，请检查可用存储空间。')}
   const stationsChanged=next.prefix!==config.prefix||next.parallel!==config.parallel||

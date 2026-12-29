@@ -167,7 +167,7 @@ function bindCast(){
    if(prepare){
     if(!flags().auto||phase!=='remote')return
     queued={...item,id:++serial}
-    send('castQueue',stream,{title,hls:isHls(stream),next:queued.id,...flags(index)},token)
+    send('castQueue',stream,{title,hls:isHls(stream),duration:item.duration,next:queued.id,...flags(index)},token)
    }else install(item,retry)
   }catch{
    if(signal.aborted||lookup!==task||prepare)return
@@ -177,7 +177,7 @@ function bindCast(){
  }
  function install(item,retry=false,adopt=0){
   const {ctx,d,stream,route,station,title}=item
-  const at=retry?position:0,length=retry?+range.max:0
+  const at=retry?position:0
   phase='switching'
   if(!retry)failed.clear()
   stop(true)
@@ -199,7 +199,7 @@ function bindCast(){
   controls(data)
   media=stream
   button.hidden=false
-  start(null,at,length,adopt)
+  start(null,at,item.duration,adopt)
  }
  function choose(index){
   if(!active()||phase==='switching'||!entries[index])return
@@ -371,38 +371,70 @@ function bindCast(){
 // Resolve an episode without attaching it to a local player. Prefer the current
 // provider and line, and keep episode validation identical to local playback.
 async function resolveCastRoute(ctx,preferred,excluded){
- const stations=stationConfig()
+ const stations=stationConfig(),platform=http(ctx.url)?.hostname
+ for(const s of stations)s.profile=stationProfile(s,platform)
  const {signal}=ctx
- async function attempt(station){
+ const checks=new Map()
+ async function candidates(station){
   const first=await limited(signal,needsBrowser(station)?21000:12000,()=>resolveStation(station,ctx))
   const lines=first.d.line_ticket&&Array.isArray(first.d.lines)?first.d.lines.filter(l=>l?.id):[]
-  const choices=[null,...lines.filter(l=>String(l.id)!==String(first.d.provider)||!first.stream)]
-  const rank=l=>station.prefix===preferred?.prefix&&String(l?.id??first.d.provider??'')===preferred.id?1:0
-  choices.sort((a,b)=>rank(b)-rank(a))
-  for(const line of choices.slice(0,5)){
-   if(signal.aborted)throw Error('已取消')
-   let result=first
-   if(line){
-    try{result=await limited(signal,8000,()=>resolveStation(station,ctx,line.id,first.d))}
-    catch{continue}
-   }
-   const {stream,d}=result
-   if(!stream||excluded.has(stream)||signal.aborted)continue
-   const route={prefix:station.prefix,id:String(line?.id??d.provider??'')}
-   return {stream,d,route,station:station.name}
+  const primary=String(first.d.provider??'')
+  const choices=lines.map(l=>({id:String(l.id),name:l.name}))
+  if(first.stream&&!choices.some(l=>l.id===primary))choices.unshift({id:primary})
+  for(const line of choices){
+   line.primary=!!first.stream&&line.id===primary
+   line.priority=probePriority(station.profile,line.id,line.name,line.primary)
   }
-  throw Error('没有其他线路')
+  choices.sort((a,b)=>b.priority-a.priority)
+  return {first,choices}
  }
- const first=stations.find(s=>s.prefix===preferred?.prefix)
- if(first){
-  try{return await attempt(first)}catch{}
+ async function inspect(station,first,line){
+  if(signal.aborted)return
+  const {stream,d}=line.primary?first:await limited(signal,8000,()=>resolveStation(station,ctx,line.id,first.d))
+  if(!stream||excluded.has(stream)||signal.aborted)return
+  if(!checks.has(stream))checks.set(stream,probeMedia(stream,signal,true).catch(()=>null))
+  const meta=await checks.get(stream)
+  if(signal.aborted||!validDuration(meta?.duration))return
+  const route={prefix:station.prefix,id:line.id}
+  return {stream,d,route,station:station.name,duration:meta.duration,quality:qualityTier(meta)}
  }
- const rest=stations.filter(s=>s!==first).sort((a,b)=>Number(needsBrowser(a))-Number(needsBrowser(b)))
+ const original=stations.find(s=>s.prefix===preferred?.prefix)
+ let previous
+ if(original){
+  previous=await candidates(original).catch(()=>null)
+  const index=previous?.choices.findIndex(l=>l.id===String(preferred.id??''))
+  if(index>=0){
+   const [line]=previous.choices.splice(index,1)
+   const result=await inspect(original,previous.first,line).catch(()=>null)
+   if(result)return result
+  }
+ }
+ const rest=stations.filter(s=>s!==original||previous?.choices.length)
+  .sort((a,b)=>Number(hdStation(b.profile))-Number(hdStation(a.profile))||Number(needsBrowser(a))-Number(needsBrowser(b)))
+ let best,timer,finish,done=false
+ const ready=new Promise(resolve=>{finish=resolve})
  async function worker(){
-  while(rest.length&&!signal.aborted){
-   try{return await attempt(rest.shift())}catch{}
+  while(rest.length&&!signal.aborted&&!done){
+   const station=rest.shift()
+   const batch=station===original?previous:await candidates(station).catch(()=>null)
+   if(!batch)continue
+   for(const line of batch.choices.slice(0,5)){
+    if(signal.aborted||done)return
+    const result=await inspect(station,batch.first,line).catch(()=>null)
+    if(!result||done||signal.aborted||best&&best.quality>=result.quality)continue
+    const waitingForHD=best?.quality===0
+    best=result
+    if(readyToPlay(best.quality,waitingForHD)){done=true;finish();return}
+    timer=setTimeout(finish,best.quality===1?uhdWaitMs:hdWaitMs)
+   }
   }
-  throw Error('没有可投屏的线路')
  }
- return Promise.any(Array.from({length:Math.min(validProbeLimit(config.probeLimit),rest.length)},worker))
+ const workers=Array.from({length:Math.min(validProbeLimit(config.probeLimit),rest.length)},worker)
+ await Promise.race([ready,Promise.all(workers)])
+ done=true
+ clearTimeout(timer)
+ if(!best&&!signal.aborted&&!ctx.retest&&stations.length)
+  return resolveCastRoute({...ctx,retest:true},preferred,excluded)
+ if(!best||signal.aborted)throw Error('没有可投屏的线路')
+ return best
 }

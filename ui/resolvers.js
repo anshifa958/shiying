@@ -31,9 +31,9 @@ function stationKey(prefix){
  const u=http(prefix)
  return u?.protocol==='https:'?u.href:''
 }
-const defaultProbeLimit=3,maxProbeLimit=10
+const probeLimits=[3,5,10],defaultProbeLimit=10
 function validProbeLimit(n){
- return Number.isInteger(n)&&n>=1&&n<=maxProbeLimit?n:defaultProbeLimit
+ return probeLimits.includes(n)?n:defaultProbeLimit
 }
 function availablePrefix(chosen,removed,custom){
  const available=presets.filter(p=>!removed.has(p)).concat(custom.map(c=>c.prefix))
@@ -57,7 +57,8 @@ function loadStations(saved){
  const selected=custom.find(c=>stationKey(c.prefix)===stationKey(prefix))
  const builtin=presets.find(p=>stationKey(p)===stationKey(prefix))
  const active=availablePrefix(selected?.prefix||builtin,new Set(removed),custom)
- return {...saved,probeLimit:validProbeLimit(saved.probeLimit),custom,removed,prefix:active,
+ const probeLimit=saved.probeLimitVersion===2?validProbeLimit(saved.probeLimit):defaultProbeLimit
+ return {...saved,probeLimit,custom,removed,prefix:active,
   type:custom.find(c=>c.prefix===active)?.type||'auto'}
 }
 function smartMedia(html){
@@ -94,11 +95,11 @@ async function resourceSearch(name,ep,old,signal){
  if(!name)throw Error('无损云需要片名，请从推荐卡片进入')
  let entries=old?.resourceName===name?old.episode_options:null
  if(!entries){
-  const j=await request(resourcePrefix+encodeURIComponent(name))
+  const j=await request(resourcePrefix+encodeURIComponent(name),null,false,signal)
   if(signal?.aborted)throw Error('已取消')
   const match=(j.list||[]).find(x=>x.name?.trim()===name&&/^\d+$/.test(x.id))
   if(!match)throw Error('无损云未找到同名影片')
-  const details=await request('https://api.wsyzy.net/api.php/provide/vod/?ac=detail&ids='+match.id)
+  const details=await request('https://api.wsyzy.net/api.php/provide/vod/?ac=detail&ids='+match.id,null,false,signal)
   const v=details.list?.[0]
   if(!v||v.vod_name?.trim()!==name)throw Error('资源名称不匹配')
   entries=resourceEpisodes(v.vod_play_url)
@@ -107,10 +108,10 @@ async function resourceSearch(name,ep,old,signal){
  if(!item)throw Error('无损云没有该集')
  return {playback_title:name+' '+item.label,stream_url:item.url,episode_options:entries,selected_episode:ep,resourceName:name}
 }
-async function smartRequest(url){
+async function smartRequest(url,signal){
  const inner=new URL('https://jiexi.bot.cd/jx/')
  inner.searchParams.set('url',url)
- const stream=smartMedia(await request(inner.href,null,true))
+ const stream=smartMedia(await request(inner.href,null,true,signal))
  if(!stream)throw Error('未取得直链')
  return {stream_url:stream}
 }

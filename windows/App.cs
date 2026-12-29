@@ -7,6 +7,8 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
+using System.Collections.Generic;
+using CancellationTokenSource=System.Threading.CancellationTokenSource;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -237,7 +239,8 @@ class App : Form {
  }
  async void Run(string js){try{if(!IsDisposed)await ui.ExecuteScriptAsync(js);}catch(InvalidOperationException){}}
  class Command {public string cmd{get;set;} public string url{get;set;} public string body{get;set;} public int id{get;set;}}
- async Task<string> Fetch(Command m){
+ readonly Dictionary<int,CancellationTokenSource> requests=new Dictionary<int,CancellationTokenSource>();
+ async Task<string> Fetch(Command m,System.Threading.CancellationToken token){
   if(!Valid(m.url)||new Uri(m.url).Scheme!="https")throw new Exception("仅支持 HTTPS");
   var u=new Uri(m.url);
   using(var req=new HttpRequestMessage(String.IsNullOrEmpty(m.body)?HttpMethod.Get:HttpMethod.Post,u)){
@@ -250,7 +253,7 @@ class App : Form {
     req.Headers.TryAddWithoutValidation("Origin",origin);
     req.Content=new StringContent(m.body,Encoding.UTF8,"application/json");
    }
-   using(var res=await http.SendAsync(req)){
+   using(var res=await http.SendAsync(req,token)){
     if(u.Host=="v.youku.com"&&u.AbsolutePath=="/video"&&res.Headers.Location!=null)
      return new Uri(u,res.Headers.Location).AbsoluteUri;
     var text=Encoding.UTF8.GetString(await res.Content.ReadAsByteArrayAsync());
@@ -289,10 +292,19 @@ class App : Form {
     }catch(Exception){if(m.id>0)Run("reply("+m.id+",'','优酷加载失败')");}
     break;
    case "ykStop":if(listing!=null&&listing.CoreWebView2!=null)listing.CoreWebView2.Navigate("about:blank");break;
+   case "cancelRequest":
+    CancellationTokenSource pending;
+    if(requests.TryGetValue(m.id,out pending))pending.Cancel();
+    break;
    case "request":
-    string result="",error="";
-    try{result=await Fetch(m);}catch(Exception ex){error=ex.Message;}
-    Run("reply("+m.id+","+json.Serialize(result)+","+json.Serialize(error)+")");break;
+    using(var request=new CancellationTokenSource()){
+     requests[m.id]=request;
+     string result="",error="";
+     try{result=await Fetch(m,request.Token);}catch(Exception ex){error=ex.Message;}
+     finally{requests.Remove(m.id);}
+     if(!request.IsCancellationRequested)Run("reply("+m.id+","+json.Serialize(result)+","+json.Serialize(error)+")");
+    }
+    break;
    case "layout":
     bar=int.Parse(m.url);
     web.Visible=bar>0;

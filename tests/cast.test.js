@@ -37,7 +37,7 @@ function player(){
   config.prefix=initial
   var lastRoute={prefix:initial,id:''}
   stationCache.set(initial,{selected:{contentId:'series'}})
-  firstFrame=async()=>({duration:120})
+  probeMedia=async(url,signal,metadataOnly)=>({duration:metadataOnly?600:0})
   var ui=bindCast()
  `,ctx)
  ctx.ui.episodes(entries,0)
@@ -60,6 +60,7 @@ test('片尾预取不影响当前集，原生端换集后只同步界面，不�
  await flush()
  const next=last('castQueue')
  assert.equal(next.url,'https://media.example/2.mp4')
+ assert.equal(next.body.duration,600)
  assert.equal(ctx.requestedEpisode,null)
  assert.equal(last('castSwitch'),undefined)
  event(id,'advanced',String(next.body.next))
@@ -74,6 +75,77 @@ test('片尾预取不影响当前集，原生端换集后只同步界面，不�
  assert.equal(last('castStop'),undefined)
  assert.equal(local.length,0)
  assert.equal($('video').paused,true)
+})
+test('投屏预取跳过不足十分钟的直链，切集使用合格备用线路',async()=>{
+ const {ctx,last,id,event}=player()
+ const request=ctx.request
+ ctx.probeMedia=async url=>({duration:url.includes('short')?599.9:600})
+ ctx.request=async url=>({...await request(url),url:'https://media.example/short.mp4'})
+ event(id,'prepare','')
+ await flush()
+ assert.equal(last('castQueue'),undefined)
+ assert.equal(last('castSwitch'),undefined)
+ ctx.request=async url=>{
+  const d=await request(url)
+  if(new URL(url).searchParams.get('provider')==='b')return {provider:'b',url:'https://media.example/full.mp4'}
+  return {...d,url:'https://media.example/short.mp4',provider:'a',line_ticket:'demo',lines:[{id:'b'}]}
+ }
+ event(id,'next','')
+ await flush()
+ assert.equal(last('castSwitch').url,'https://media.example/full.mp4')
+ assert.equal(last('castSwitch').body.duration,600)
+})
+test('投屏换集只先测原线路，原线路不足十分钟才比较 1080P 和 4K',async()=>{
+ for(const valid of [true,false]){
+  const {ctx,last,id,event}=player()
+  const request=ctx.request,seen=[]
+  ctx.lastRoute.id='old'
+  ctx.request=async url=>{
+   const line=new URL(url).searchParams.get('provider')
+   if(line)return {provider:line,url:'https://media.example/'+line+'.mp4'}
+   const lines=['hd','uhd','old'].map((id,i)=>({id,name:['1080P','4K','720P'][i]}))
+   return {...await request(url),provider:'hd',url:'https://media.example/hd.mp4',line_ticket:'new',lines}
+  }
+  ctx.probeMedia=async url=>{
+   const id=url.split('/').pop().split('.')[0]
+   seen.push(id)
+   return {duration:id==='old'&&!valid?599:600,height:{old:720,hd:1080,uhd:2160}[id]}
+  }
+  event(id,'next','')
+  await flush()
+  assert.deepEqual(seen,valid?['old']:['old','hd','uhd'])
+  assert.equal(last('castSwitch').url,'https://media.example/'+(valid?'old':'uhd')+'.mp4')
+ }
+})
+test('投屏备用线路低清先通过，拿到 1080P 即切换，不继续请求 4K',async()=>{
+ const {ctx,last,id,event}=player()
+ ctx.lastRoute.id='missing'
+ const request=ctx.request,seen=[]
+ ctx.request=async url=>{
+  const line=new URL(url).searchParams.get('provider')
+  if(line)return {provider:line,url:'https://media.example/'+line+'.mp4'}
+  const lines=['a','b','c'].map(id=>({id,name:id}))
+  return {...await request(url),provider:'a',url:'https://media.example/a.mp4',line_ticket:'new',lines}
+ }
+ ctx.probeMedia=async url=>{
+  const id=url.split('/').pop().split('.')[0]
+  seen.push(id)
+  return {duration:600,height:{a:720,b:1080,c:2160}[id]}
+ }
+ event(id,'next','')
+ await flush()
+ assert.deepEqual(seen,['a','b'])
+ assert.equal(last('castSwitch').url,'https://media.example/b.mp4')
+})
+test('投屏切集无可用线路时自动复测一次，复测成功后切换',async()=>{
+ const {ctx,last,id,event}=player()
+ const request=ctx.request
+ let count=0
+ ctx.request=async url=>++count===1?{error:'暂时不可用'}:request(url)
+ event(id,'next','')
+ await flush()
+ assert.equal(count,2)
+ assert.equal(last('castSwitch').url,'https://media.example/2.mp4')
 })
 test('关闭连播撤销预取，最后一集不再自动切换',async()=>{
  const {ctx,$,last,id,event}=player()

@@ -30,10 +30,17 @@ function send(cmd,url='',body='',id=0){
  if(window.Native)window.Native.send(message)
  else window.chrome.webview.postMessage(message)
 }
-function request(url,post=null,raw=false){
+function request(url,post=null,raw=false,signal){
  return new Promise((resolve,reject)=>{
+  if(signal?.aborted)return reject(Error('已取消'))
   const id=++serial
-  apiCalls.set(id,{resolve,reject,raw})
+  const cancel=()=>{
+   if(!apiCalls.delete(id))return
+   send('cancelRequest','','',id)
+   reject(Error('已取消'))
+  }
+  signal?.addEventListener('abort',cancel,{once:true})
+  apiCalls.set(id,{resolve,reject,raw,cleanup:()=>signal?.removeEventListener('abort',cancel)})
   send('request',url,post?JSON.stringify(post):'',id)
  })
 }
@@ -66,6 +73,7 @@ window.reply=(id,text,error)=>{
  const a=apiCalls.get(id)
  if(!a)return
  apiCalls.delete(id)
+ a.cleanup?.()
  if(error)return a.reject(Error(error))
  try{a.resolve(a.raw?text:JSON.parse(text))}
  catch{a.reject(Error('接口没有返回有效的 JSON'))}
@@ -266,13 +274,13 @@ function controls(d){
 }
 const sessionId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
 async function lxRequest(page,line,signal){
- const text=await request(page,null,true)
+ const text=await request(page,null,true,signal)
  if(signal.aborted)throw Error('已取消')
  const tag=text.match(/<div\b[^>]*data-player-page=[^>]*>/i)?.[0]||''
  const attr=name=>(tag.match(new RegExp('data-'+name+'="([^"]*)"'))?.[1]||'').replaceAll('&amp;','&')
  if(!attr('player-page')||!attr('video'))throw Error('解析站没有返回播放参数')
  const body={url:attr('video'),code:attr('code'),browser:sessionId,player_page:attr('player-page'),interface:line||'',excluded:[],caller:page}
- const d=await request(new URL('/public.php',page).href,body)
+ const d=await request(new URL('/public.php',page).href,body,false,signal)
  if(!d.success||!d.url)throw Error(d.message||'当前线路不可用')
  return {...d,provider:d.interface_id,lines:Array.isArray(d.interfaces)?d.interfaces.filter(x=>x.id&&x.name):[],line_ticket:true}
 }
@@ -286,8 +294,8 @@ async function resolveVideo(change={}){
  if(change.episode!=null)requestedEpisode=change.episode
  view('player')
  $('title').textContent=nameHint||'正在解析'
- $('message').textContent=lastRoute?'正在优先检测上一集线路…':'正在检测播放线路…'
- $('hint').textContent=lastRoute?'优先沿用上一集线路，不可用时自动选择高清备用线路':'优先播放 1080P 及以上画质，只有低清线路时最多再等 8 秒'
+ $('message').textContent=lastRoute?'正在检测上一集的原线路…':'正在优先检测 1080P 和 4K 线路…'
+ $('hint').textContent=lastRoute?'原线路可用时直接播放，不可用时再检测高清备用线路':qualityHint
  $('groups').replaceChildren()
  $('routes').scrollTop=0
  $('progress').textContent='正在读取影片信息…'

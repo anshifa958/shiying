@@ -126,6 +126,16 @@ public class MainActivity extends Activity {
     FrameLayout frame;
     // Allow all 11 presets and a custom station to start alongside probes and catalog requests.
     final ExecutorService workers=Executors.newFixedThreadPool(24);
+    static final class PendingRequest {
+        volatile HttpURLConnection connection;
+        volatile boolean cancelled;
+        void cancel(){
+            cancelled=true;
+            HttpURLConnection current=connection;
+            if(current!=null)current.disconnect();
+        }
+    }
+    final ConcurrentMap<Integer,PendingRequest> requests=new ConcurrentHashMap<>();
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -263,12 +273,20 @@ public class MainActivity extends Activity {
             try{
                 JSONObject m=new JSONObject(msg);
                 String cmd=m.optString("cmd"),url=m.optString("url");
-                if("request".equals(cmd)){
+                if("cancelRequest".equals(cmd)){
+                    PendingRequest pending=requests.remove(m.optInt("id"));
+                    if(pending!=null)pending.cancel();
+                }else if("request".equals(cmd)){
+                    int id=m.optInt("id");
+                    PendingRequest pending=new PendingRequest();
+                    requests.put(id,pending);
                     workers.submit(()->{
+                        if(pending.cancelled)return;
                         String data="",err="";
-                        try{data=fetch(url,m.optString("body"));}
+                        try{data=fetch(url,m.optString("body"),pending);}
                         catch(Exception e){err=e.getMessage()==null?"网络请求失败":e.getMessage();}
-                        String js="reply("+m.optInt("id")+","+JSONObject.quote(data)+","+JSONObject.quote(err)+")";
+                        if(!requests.remove(id,pending))return;
+                        String js="reply("+id+","+JSONObject.quote(data)+","+JSONObject.quote(err)+")";
                         runOnUiThread(()->run(js));
                     });
                 }else runOnUiThread(()->{
@@ -306,7 +324,7 @@ public class MainActivity extends Activity {
             }catch(Exception ignored){}
         }
     }
-    static String fetch(String url,String post)throws IOException{
+    static String fetch(String url,String post,PendingRequest pending)throws IOException{
         URL u=new URL(url);
         if(!u.getProtocol().equals("https")||u.getUserInfo()!=null)throw new IOException("仅支持 HTTPS");
         HttpURLConnection c=(HttpURLConnection)u.openConnection();
@@ -318,6 +336,8 @@ public class MainActivity extends Activity {
         c.setRequestProperty("User-Agent",UA);
         c.setRequestProperty("Referer",origin+"/");
         try{
+            pending.connection=c;
+            if(pending.cancelled)throw new InterruptedIOException();
             if(!post.isEmpty()){
                 c.setRequestMethod("POST");c.setDoOutput(true);
                 c.setRequestProperty("Content-Type","application/json; charset=utf-8");
@@ -332,6 +352,7 @@ public class MainActivity extends Activity {
                 ByteArrayOutputStream out=new ByteArrayOutputStream();
                 byte[] buf=new byte[16384];int n;
                 while((n=in.read(buf))!=-1){
+                    if(pending.cancelled)throw new InterruptedIOException();
                     if(out.size()+n>7000000)throw new IOException("数据过大");
                     out.write(buf,0,n);
                 }

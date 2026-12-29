@@ -11,50 +11,28 @@ function limited(signal,ms,fn){
   Promise.resolve().then(fn).then(v=>finish(resolve,v),e=>finish(reject,e))
  })
 }
-function workQueue(max,signal,preferred,early){
- // Hold up to two slots for the previous route and proven UHD stations.
- // Start the grace period only when another station has work ready.
- let grace=null,graceExpired=false,uhdReady=false
- function releaseEarly(){
-  graceExpired=true
-  clearTimeout(grace)
-  early.clear()
-  pump()
- }
- function capacity(){
-  // A single slot can wait briefly for the original or first UHD station.
-  if(max===1&&!graceExpired&&(preferred||(!uhdReady&&early.size)))return 0
-  const held=Number(!!preferred)+early.size
-  return Math.max(1,max-held)
- }
- let active=0,paused=false
+const hdWaitMs=8000,uhdWaitMs=5000
+const qualityHint='首条可用线路为低清时最多等 8 秒找高清，为 1080P 时最多等 5 秒找 4K'
+function workQueue(max,signal,early){
+ // Reserve at most two slots while HD stations return their line lists.
+ let grace=null,active=0,reserved=Math.min(2,early.size)
  const jobs=[]
  function pump(){
-  while(!signal.aborted&&jobs.length&&active<capacity()){
-   // During the comparison window only the previous episode's route may still start.
-   if(paused&&jobs[0].priority!==Infinity)return
+  while(!signal.aborted&&jobs.length&&active<max-reserved){
    const {run}=jobs.shift()
    active++
    Promise.resolve().then(()=>run(signal)).finally(()=>{active--;pump()})
   }
  }
  signal.addEventListener('abort',()=>{jobs.length=0;clearTimeout(grace)},{once:true})
- function pause(){paused=true}
  function release(station){
-  if(!station){
-   preferred=null
-   releaseEarly()
-  }else if(station===preferred){
-   preferred=null
-   pump()
-  }else if(early.delete(station)){
-   uhdReady=true
-   if(!early.size&&!preferred)clearTimeout(grace)
-   pump()
-  }
+  if(!reserved||(station&&!early.delete(station)))return
+  reserved=station?reserved-1:0
+  if(!reserved)clearTimeout(grace)
+  pump()
  }
  function add(run,priority){
-  if((preferred||early.size)&&grace===null&&!graceExpired)grace=setTimeout(releaseEarly,2000)
+  if(reserved&&grace===null)grace=setTimeout(release,uhdWaitMs)
   const index=jobs.findIndex(j=>j.priority<priority)
   jobs.splice(index<0?jobs.length:index,0,{run,priority})
   // Collect the full response before filling the available slots.
@@ -64,7 +42,7 @@ function workQueue(max,signal,preferred,early){
   max=value
   pump()
  }
- return {add,pause,release,setLimit}
+ return {add,release,setLimit}
 }
 function isHls(url){
  return /\.m3u8(?:[?#]|$)|action=.*manifest|\/[^/?]*-hls\.php(?:[?#]|$)/i.test(url)&&Hls.isSupported()
@@ -83,21 +61,27 @@ function startQualityHls(engine,resume=0){
  if(levels.length)engine.startLevel=best
  engine.startLoad(resume||-1)
 }
-function isHD(r){
- return r.state==='ok'&&r.meta.height>=1080
+function qualityTier(meta){
+ if(meta.height>=2160||meta.width>=3840)return 2
+ return meta.height>=1080?1:0
+}
+// A low-resolution start has one waiting window. Never append a second one.
+function readyToPlay(quality,waitingForHD){
+ return quality===2||(quality===1&&waitingForHD)
 }
 function bestRoute(routes){
  let best=null
  for(const r of routes){
   if(r.state!=='ok')continue
-  const diff=best?(Number(isHD(r))-Number(isHD(best))||pixels(r.meta)-pixels(best.meta)):0
+  const diff=best?(qualityTier(r.meta)-qualityTier(best.meta)||pixels(r.meta)-pixels(best.meta)||
+   Number(!!r.original)-Number(!!best.original)):0
   if(!best||diff>0||(!diff&&r.elapsed<best.elapsed))best=r
  }
  return best
 }
-// A pending route ranks below any playable resolution and above failed routes.
+// A pending route ranks below any playable resolution.
 function displayQuality(route){
- return route.state==='ok'?Math.max(1,pixels(route.meta)):route.state==='pending'?0:-1
+ return route.state==='ok'?Math.max(1,pixels(route.meta)):0
 }
 function orderByQuality(container,items,quality,element){
  items.sort((a,b)=>quality(b)-quality(a))
@@ -110,37 +94,47 @@ function hlsError(d){
  const code=d.response?.code||d.networkDetails?.status
  return /timeout/i.test(d.details)?'超时':code>=400?'HTTP '+code:'加载失败'
 }
+function validDuration(seconds){
+ return Number.isFinite(seconds)&&seconds>=10*60
+}
 function firstFrame(url,signal){
+ return probeMedia(url,signal,false)
+}
+function probeMedia(url,signal,metadataOnly){
  return new Promise((resolve,reject)=>{
   if(signal.aborted)return reject(Error('已取消'))
   const test=document.createElement('video')
-  test.preload='auto';test.muted=true;test.playsInline=true
+  test.preload=metadataOnly?'metadata':'auto';test.muted=true;test.playsInline=true
   let engine,done=false
   const cancel=()=>end('已取消')
   const timer=setTimeout(()=>end('超时'),http(url)?.hostname.endsWith('.weiyun.com')?25000:10500)
-  function end(error){
+  function end(error,duration=test.duration,level){
    if(done)return
    done=true
-   const meta={width:test.videoWidth,height:test.videoHeight,duration:test.duration}
+   const meta={width:level?.width||test.videoWidth,height:level?.height||test.videoHeight,duration}
    clearTimeout(timer);signal.removeEventListener('abort',cancel)
-   test.onerror=test.onloadeddata=test.oncanplay=null
+   test.onerror=test.onloadedmetadata=test.onloadeddata=test.oncanplay=null
    engine?.destroy();test.pause();test.removeAttribute('src');test.load()
    if(error)reject(Error(error))
    else resolve(meta)
   }
   signal.addEventListener('abort',cancel,{once:true})
   test.onerror=()=>end('加载失败')
-  test.onloadeddata=test.oncanplay=()=>{if(test.readyState>=2&&test.videoWidth>0)end()}
+  if(!metadataOnly)test.onloadeddata=test.oncanplay=()=>{if(test.readyState>=2&&test.videoWidth>0)end()}
   try{
    if(isHls(url)){
     engine=new Hls({maxBufferLength:1,maxMaxBufferLength:2,backBufferLength:0,autoStartLoad:false,enableWorker:false})
+    if(metadataOnly)engine.once(Hls.Events.LEVEL_LOADED,(_,d)=>end(null,d.details.live?Infinity:d.details.totalduration,d.levelInfo))
     engine.once(Hls.Events.MANIFEST_PARSED,()=>{if(!done)startQualityHls(engine)})
     engine.on(Hls.Events.ERROR,(_,d)=>{
      const code=d.response?.code||d.networkDetails?.status
      if(d.fatal||code>=400)end(hlsError(d))
     })
     engine.loadSource(url);engine.attachMedia(test)
-   }else test.src=url
+   }else{
+    if(metadataOnly)test.onloadedmetadata=()=>end()
+    test.src=url
+   }
   }catch{end('不支持')}
  })
 }
@@ -149,7 +143,7 @@ function shortError(e){
  if(/超时|timeout|timed out|cancelled|canceled|HTTP (408|504|524)\b/i.test(msg))return '超时'
  return msg.match(/HTTP \d+/)?.[0]||(/不匹配|集数不符/.test(msg)?'集数不符':/未找到|没有该集/.test(msg)?'无匹配':/直链|播放地址/.test(msg)?'无直链':'不可用')
 }
-// Platform-specific first-frame samples. Hints only affect the pending queue.
+// Use the same scheduling priority for 1080P and UHD, independent of playback ranking.
 const stationSamples={
  'v.qq.com':{
   'jx.lxyy.club':2160,'jx1.lxyy.club':2160,'jx.937937.online':1080,'aibox.eu.org':1080
@@ -159,6 +153,8 @@ const stationSamples={
   'jx.aidouer.net':1080,'jx.77flv.cc':1080,'art.txnp.cn':1080
  }
 }
+const hdHosts=new Set(Object.values(stationSamples).flatMap(sample=>
+ Object.keys(sample).filter(host=>sample[host]>=1080)))
 // Keep only recent interface and line measurements in memory.
 const recentHeights=new Map()
 function lineHeight(name){
@@ -172,17 +168,24 @@ function lineHeight(name){
 function stationProfile(station,platform){
  const key=JSON.stringify([platform,station.prefix])
  if(!recentHeights.has(key)){
-  const sample=station.index>=0?stationSamples[platform]?.[http(station.prefix).hostname]:0
+  const host=http(station.prefix)?.hostname
+  const sample=station.index>=0?stationSamples[platform]?.[host]:0
   if(recentHeights.size>=128)recentHeights.delete(recentHeights.keys().next().value)
   recentHeights.set(key,{highest:sample||0,lines:new Map()})
  }
- return recentHeights.get(key)
+ const profile=recentHeights.get(key)
+ profile.hdHost=hdHosts.has(http(station.prefix)?.hostname)||lineHeight(station.name)>=1080
+ return profile
+}
+function hdStation(profile){
+ return profile.hdHost||profile.highest>=1080
 }
 function probePriority(profile,id,name,primary){
  const known=profile.lines.get(id)||lineHeight(name)
- const estimate=known||(primary?profile.highest:Math.min(1080,profile.highest))
- // Compare resolution first, then prefer an explicit estimate and a proven station.
- return estimate*100000+(known?20000:0)+profile.highest*2+Number(primary)
+ if(known>=1080)return 4
+ if(known)return 0
+ if(hdStation(profile))return primary?3:2
+ return primary?1:0
 }
 function stationConfig(){
  const custom=config.custom||[]
@@ -210,8 +213,8 @@ async function resolveStation(s,ctx,line,base){
  // Never reuse the previous episode's URL after a catalogue-only episode change.
  if(explicit&&!line&&(task.lx||needsBrowser(s)||s.kind==='smart'))throw Error('集数不符')
  let d
- if(s.kind==='resource')d=await resourceSearch(title,ep,prior,signal)
- else if(s.kind==='smart')d=await smartRequest(url)
+ if(s.kind==='resource')d=await resourceSearch(title,ep,ctx.retest?null:prior,signal)
+ else if(s.kind==='smart')d=await smartRequest(url,signal)
  else if(needsBrowser(s)){
   if(!official(url))throw Error('需要官网播放地址')
   d=await readMediaPage(task.url,signal)
@@ -223,12 +226,12 @@ async function resolveStation(s,ctx,line,base){
    byTitle.searchParams.set('url',title+' 第'+ep+'集')
    task.url=byTitle.href
   }
-  d=await request(task.url)
+  d=await request(task.url,null,false,signal)
   if(signal.aborted)throw Error('已取消')
   if(s.prefix===initial&&d.status==='choose'&&title&&!line&&!explicit){
    const query=new URL(task.url)
    query.searchParams.set('url',title+' 第'+ep+'集')
-   d=await request(query.href)
+   d=await request(query.href,null,false,signal)
   }
  }
  if(d.error)throw Error(String(d.error))
@@ -247,16 +250,20 @@ function makeSession(ctx){
  const platform=http(ctx.url)?.hostname
  const preferred=providers.find(s=>s.prefix===ctx.preferred?.prefix)
  for(const s of providers)s.profile=stationProfile(s,platform)
- const early=providers.filter(s=>s!==preferred&&s.profile.highest>=2160)
-  .sort((a,b)=>b.profile.highest-a.profile.highest).slice(0,preferred?1:2)
+ let tryingOriginal=!!preferred,retest=false
  const unfinished=new Set(providers)
  const failed=[]
  let detection,probeQueue,limit=validProbeLimit(config.probeLimit)
- let active=null,position=ctx.resume||0,selectionTimer=null,lowTimer=null
+ let active=null,position=ctx.resume||0,selectionTimer=null,waitingForHD=false
  // Probes can stop without aborting playback or discarding verified fallback routes.
- function startDetection(first){
+ function startDetection(){
   detection=new AbortController()
-  probeQueue=workQueue(limit,detection.signal,first?preferred:null,new Set(first?early:[]))
+  const early=tryingOriginal?[]:[...unfinished].filter(s=>hdStation(s.profile))
+  probeQueue=workQueue(limit,detection.signal,new Set(early))
+  if(tryingOriginal){
+   void checkStation(preferred,detection.signal)
+   return
+  }
   for(const r of routes){
    if(r.state!=='pending')continue
    r.label='待检测';paint(r)
@@ -271,8 +278,9 @@ function makeSession(ctx){
   }
  }
  function cancelSelection(){
-  clearTimeout(selectionTimer);clearTimeout(lowTimer)
-  selectionTimer=lowTimer=null
+  clearTimeout(selectionTimer)
+  selectionTimer=null
+  waitingForHD=false
  }
  signal.addEventListener('abort',()=>{cancelSelection();detection?.abort()},{once:true})
  function selectBest(){
@@ -283,55 +291,79 @@ function makeSession(ctx){
  }
  const groupList=$('groups')
  groupList.replaceChildren();$('unavailable').replaceChildren()
+ function retryOnce(){
+  retest=true
+  cancelSelection()
+  detection.abort()
+  // A repeated URL must get a fresh probe, even if it failed in the first round.
+  checks.clear()
+  routes.length=groups.length=failed.length=0
+  groupList.replaceChildren()
+  for(const station of providers)unfinished.add(station)
+  tryingOriginal=!!preferred
+  $('message').textContent='未找到可播放的线路，正在自动复测…'
+  startDetection()
+  refresh()
+ }
  function refresh(){
   if(signal.aborted)return
-  const count=new Set(routes.filter(r=>r.state==='ok').map(r=>r.stream)).size
+  // Reuse only the previous provider and line, with this episode's fresh ticket.
+  if(tryingOriginal&&!unfinished.has(preferred)){
+   const original=routes.find(r=>r.original)
+   if(original?.state!=='pending'){
+    tryingOriginal=false
+    if(original?.state==='ok')return choose(original)
+    detection.abort()
+    $('message').textContent='原线路不可用，正在检测高清备用线路…'
+    $('hint').textContent=qualityHint
+    startDetection()
+   }
+  }
+  const usable=routes.filter(r=>r.state==='ok')
+  const count=new Set(usable.map(r=>r.stream)).size
+  const stations=new Set(usable.map(r=>r.group)).size
   const busy=routes.filter(r=>r.state==='pending').length
-  const hd=routes.some(isHD)
-  if(hd&&!detection.signal.aborted){
-   probeQueue.pause()
-   if(active)stopDetection()
-  }else if(!hd&&detection.signal.aborted)startDetection(false)
+  const quality=usable.reduce((highest,r)=>Math.max(highest,qualityTier(r.meta)),0)
+  if(active&&(active.original||quality)&&!detection.signal.aborted)stopDetection()
+  else if(!active?.original&&!quality&&detection.signal.aborted)startDetection()
   const stopped=detection.signal.aborted
   const pending=unfinished.size
-  const visible=g=>!stopped||g.routes.some(r=>r.state!=='pending')
-  const summary=groups.filter(visible).length+' / '+providers.length+' 站有结果 · '+count+' 条直链可用'
-  $('progress').textContent=summary+(stopped?' · 已找到高清，检测完成':
+  const summary=stations+' / '+providers.length+' 站有结果 · '+count+' 条直链可用'
+  const progress=tryingOriginal?'正在检测上一集的原线路…':summary+(stopped?(active?.original?' · 已沿用原线路':quality===2?' · 已找到 4K，检测完成':' · 已找到高清，检测完成'):
    (pending?' · '+pending+' 站解析中':'')+(busy?' · '+busy+' 条待测或检测中':pending?'':' · 检测完成'))
+  $('progress').textContent=(retest&&!active&&(pending||busy)?'自动复测 · ':'')+progress
   $('unavailable').textContent=failed.length?'未取得线路：'+failed.join('、'):''
   for(const g of groups){
-   g.node.hidden=!visible(g)
-   for(const r of g.routes)r.button.hidden=stopped&&r.state==='pending'
-   orderByQuality(g.grid,g.routes,displayQuality,r=>r.button)
-   g.quality=g.routes.length?displayQuality(g.routes[0]):-1
    const best=bestRoute(g.routes)
+   g.node.hidden=stopped&&!best
+   for(const r of g.routes)r.button.hidden=(tryingOriginal&&!r.original)||(stopped&&r.state==='pending')
+   orderByQuality(g.grid,g.routes,displayQuality,r=>r.button)
+   g.quality=displayQuality(g.routes[0])
    const highest=best?'最高 '+best.meta.height+'P · ':''
    const shown=g.routes.filter(r=>!r.button.hidden)
    g.summary.textContent=highest+shown.filter(r=>r.state==='ok').length+' / '+shown.length+' 可用'
    g.button.disabled=!best||active===best
-   g.button.title=best?'使用该站画质最高的可用直链':g.quality===0?'检测中':'无可用直链'
+   g.button.title=best?'使用该站画质最高的可用直链':'检测中'
    g.button.onclick=()=>{if(best)choose(best)}
    g.node.classList.toggle('current',active?.group===g)
   }
   orderByQuality(groupList,groups,g=>g.quality,g=>g.node)
-  if(active)return
-  if(!pending&&!busy){
+  if(active||tryingOriginal)return
+  if(readyToPlay(quality,waitingForHD)||(!pending&&!busy)){
    if(count)selectBest()
    else if(!providers.length)fail('暂无解析站，请在设置中恢复内置站或添加自定义站')
-   else fail('没有可播放的直链，请重新检测或更换影片')
-  }else if(hd&&selectionTimer===null){
-   $('message').textContent='已找到高清线路，正在比较画质…'
-   selectionTimer=setTimeout(selectBest,2000)
-  }else if(count&&!hd&&lowTimer===null){
-   $('message').textContent='已有可用线路，正在寻找 1080P 及以上画质…'
-   lowTimer=setTimeout(selectBest,8000)
+   else if(!retest)retryOnce()
+   else fail('自动复测后仍未找到可播放的线路，请重新检测或更换影片')
+  }else if(count&&selectionTimer===null){
+   waitingForHD=quality===0
+   $('message').textContent=waitingForHD?'正在寻找 1080P 或 4K，最多等待 8 秒…':'已找到高清线路，正在检测 4K，最多等待 5 秒…'
+   selectionTimer=setTimeout(selectBest,waitingForHD?hdWaitMs:uhdWaitMs)
   }
  }
- // Keep timed-out streams in the session so duplicate URLs cannot be retried.
- function markFailed(r,reason){
+ // Keep failures in the session for deduplication, but remove them from the list.
+ function markFailed(r){
   if(r.state==='bad')return
-  r.state='bad';r.label=reason
-  if(reason!=='超时')return paint(r)
+  r.state='bad'
   const g=r.group
   g.grid.removeChild(r.button)
   g.routes.splice(g.routes.indexOf(r),1)
@@ -364,19 +396,22 @@ function makeSession(ctx){
   refresh()
   probeQueue.release()
   const resume=position>0&&position<r.meta.duration-2?position:0
-  play(r.stream,resume,error=>{
+  play(r.stream,resume,()=>{
    if(signal.aborted||active!==r)return
    position=$('video').currentTime||position
    active=null
    ctx.onRoute?.(null)
    for(const item of routes){
     if(item.stream!==r.stream)continue
-    markFailed(item,shortError(error)==='超时'?'超时':'播放失败')
+    markFailed(item)
    }
    clearPlayer()
    const other=bestRoute(routes)
    if(other)choose(other)
-   else $('message').textContent='当前线路播放失败，正在寻找备用线路…'
+   else{
+    $('message').textContent='当前线路播放失败，正在寻找备用线路…'
+    $('hint').textContent=qualityHint
+   }
    refresh()
   },r.meta.duration)
  }
@@ -384,44 +419,45 @@ function makeSession(ctx){
   const button=el('button'),status=el('small')
   const name=line.name||'默认线路'
   const id=String(line.id??'')
-  const original=g.station===preferred&&id===ctx.preferred.id
-  const priority=original?Infinity:probePriority(g.profile,id,name,primary)
-  const r={id,name,group:g,button,status,state:'pending',label:'待检测'}
+  const original=g.station===preferred&&id===String(ctx.preferred.id??'')
+  const priority=probePriority(g.profile,id,name,primary)
+  const r={id,name,original,group:g,button,status,state:'pending',label:'待检测'}
   g.routes.push(r);routes.push(r)
   button.append(el('span',name),status)
   button.onclick=()=>choose(r);g.grid.append(button);paint(r)
   r.priority=priority
   r.test=async signal=>{
-   if(signal.aborted||(!original&&routes.some(isHD)))return
+   if(signal.aborted)return
    r.label='检测中';paint(r)
    const start=performance.now()
    try{
     const result=primary?g.initial:await limited(signal,10000,()=>resolveStation(g.station,{...ctx,signal},line.id,g.initial.d))
-    if(signal.aborted||(!original&&routes.some(isHD)))return
+    if(signal.aborted)return
     if(!result.stream)throw Error('无直链')
     r.stream=result.stream;r.result=result.d
     if(!checks.has(r.stream))checks.set(r.stream,firstFrame(r.stream,signal)
      .then(meta=>({meta,elapsed:performance.now()-start})))
     const probe=await checks.get(r.stream)
     if(signal.aborted)return
-    const failedRoute=routes.find(item=>item.stream===r.stream&&item.state==='bad')
-    if(failedRoute)throw Error(failedRoute.label)
+    if(!validDuration(probe.meta.duration)||routes.some(item=>item.stream===r.stream&&item.state==='bad')){
+     markFailed(r);refresh();return
+    }
     r.meta=probe.meta
     const profile=g.profile
     if(profile.lines.size>=128&&!profile.lines.has(id))profile.lines.delete(profile.lines.keys().next().value)
-    profile.lines.set(id,r.meta.height)
-    profile.highest=Math.max(profile.highest,r.meta.height)
+    const height=qualityTier(r.meta)===2?Math.max(2160,r.meta.height):r.meta.height
+    profile.lines.set(id,height)
+    profile.highest=Math.max(profile.highest,height)
     r.elapsed=probe.elapsed
     r.time=r.elapsed<100?'<0.1s':(r.elapsed/1000).toFixed(1)+'s'
     r.state='ok'
-   }catch(e){
-    if(!signal.aborted){markFailed(r,shortError(e));refresh()}
+   }catch{
+    if(!signal.aborted){markFailed(r);refresh()}
     return
    }
-   if(original&&!active)choose(r)
-   else{paint(r);refresh()}
+   paint(r);refresh()
   }
-  probeQueue.add(r.test,priority)
+  if(!tryingOriginal||original)probeQueue.add(r.test,priority)
  }
  function addGroup(station,initial){
   const node=el('section',null,'station')
@@ -431,7 +467,6 @@ function makeSession(ctx){
   heading.append(button)
   header.append(heading,summary);node.append(header,grid)
   const g={station,initial,node,summary,button,grid,name:station.name,routes:[],profile:station.profile}
-  groups.push(g);groupList.append(node)
   const d=initial.d
   ctx.cache.set(station.prefix,d)
   if(active&&!series.length)controls(data)
@@ -439,11 +474,12 @@ function makeSession(ctx){
   const primary=lines.find(l=>String(l.id)===String(d.provider))
   if(initial.stream&&!primary)addRoute(g,{name:'默认线路',id:d.provider},true)
   for(const l of lines)addRoute(g,l,!!initial.stream&&l===primary)
+  if(g.routes.length){groups.push(g);groupList.append(node)}
  }
  async function checkStation(s,signal){
   if(signal.aborted)return
   try{
-   const result=await limited(signal,needsBrowser(s)?21500:16000,()=>resolveStation(s,{...ctx,signal}))
+   const result=await limited(signal,needsBrowser(s)?21500:16000,()=>resolveStation(s,{...ctx,signal,retest}))
    if(!signal.aborted)addGroup(s,result)
   }catch(e){
    if(signal.aborted)return
@@ -458,7 +494,7 @@ function makeSession(ctx){
    }
   }
  }
- startDetection(true)
+ startDetection()
  refresh()
  return value=>{
   limit=validProbeLimit(value)

@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 
 with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
  clip=Path(folder)/'clip.mp4'
- subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=c=0x274759:s=640x360:r=10:d=120',
+ subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=c=0x274759:s=640x360:r=10:d=600',
                  '-an','-vcodec','libx264','-preset','ultrafast','-movflags','faststart',str(clip)],check=True)
  browser=pw.chromium.launch(channel='msedge',args=['--autoplay-policy=no-user-gesture-required','--mute-audio'])
  for width,height,touch in [(1366,768,False),(375,760,True),(320,570,True)]:
@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   assert p.evaluate("!$('castButton').hidden")==touch
   assert p.is_checked('#autoNext')
   p.locator('#screen').screenshot(path=f'.work/local{width}.png')
-  p.evaluate("video.currentTime=119.8")
+  p.evaluate("video.currentTime=599.8")
   until("requestedEpisode===2&&!video.paused&&video.currentTime>0")
   assert p.evaluate("rec().some(r=>r.complete)&&!!lastRoute")
   p.locator('#screen').screenshot(path=f'.work/controls-{width}.png')
@@ -62,7 +62,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   assert p.evaluate("""()=> $('expand').getBoundingClientRect().right<=innerWidth &&
      $('prev').getBoundingClientRect().right<=$('togglePlay').getBoundingClientRect().left""")
   p.uncheck('#autoNext')
-  p.evaluate('video.currentTime=119.8')
+  p.evaluate('video.currentTime=599.8')
   until("video.ended")
   assert p.evaluate("requestedEpisode===2")
   p.reload()
@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   assert p.evaluate("castRemote.scrollWidth<=castRemote.clientWidth&&castRemote.scrollHeight<=castRemote.clientHeight")
   p.locator('#screen').screenshot(path=f'.work/cast{width}.png')
   p.tap('#castMore')
-  assert p.is_visible('#castFull') and p.inner_text('#castRemaining')=='01:20'
+  assert p.is_visible('#castFull') and p.inner_text('#castRemaining')=='09:20'
   p.screenshot(path=f'.work/cast-full{width}.png')
   for w,h in [(height,width),(width,height)]:
    p.set_viewport_size({'width':w,'height':h})
@@ -114,13 +114,13 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   assert p.evaluate("!!command('castPlay')")
   p.evaluate("castRange.value=73;castRange.dispatchEvent(new Event('change'))")
   assert p.evaluate("command('castSeek').body===73")
-  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'advance','')")
+  p.evaluate("castEvent(id1,'poll','PLAYING|599|true');castEvent(id1,'advance','')")
   until("!!command('castSwitch')")
   assert p.evaluate("requestedEpisode===2&&command('castSwitch').url==='https://media.example/2.mp4'&&video.paused&&rec().some(r=>r.complete)")
   p.evaluate("window.id2=command('castSwitch').body.next;castEvent(id1,'error','stale');castEvent(id2,'started','')")
   assert p.is_visible('#castRemote')
   p.uncheck('#castAutoNext')
-  p.evaluate("castEvent(id2,'poll','PLAYING|119|true');castEvent(id2,'complete','')")
+  p.evaluate("castEvent(id2,'poll','PLAYING|599|true');castEvent(id2,'complete','')")
   assert p.evaluate("requestedEpisode===2&&castStatus.textContent==='本集播放完毕'")
   p.tap('#castNext')
   until("command('castSwitch').id===id2")
@@ -139,12 +139,12 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   connect()
   assert not p.is_checked('#castAutoNext') and p.is_checked('#autoNext')
   p.check('#castAutoNext')
-  p.evaluate("castEvent(id1,'poll','PLAYING|119|true');castEvent(id1,'unavailable','');castEvent(id1,'stopped','')")
+  p.evaluate("castEvent(id1,'poll','PLAYING|599|true');castEvent(id1,'unavailable','');castEvent(id1,'stopped','')")
   assert p.evaluate("requestedEpisode===null&&castStatus.textContent==='电视已停止播放'")
   p.tap('#castChange')
   p.evaluate("window.other=command('castScan').id;castEvent(other,'device','卧室电视')")
   p.tap('#castList button')
-  assert p.evaluate("command('castStart').id===other&&command('castStart').body.position===119")
+  assert p.evaluate("command('castStart').id===other&&command('castStart').body.position===599")
   p.evaluate("castEvent(other,'started','');castEvent(other,'poll','PLAYING|70|true')")
   p.tap('#castStop')
   assert not errors,errors

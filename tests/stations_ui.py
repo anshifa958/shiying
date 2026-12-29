@@ -25,9 +25,9 @@ with sync_playwright() as w:
   check_header()
   p.locator('#settings').click()
   assert p.locator('#auto,#parse').count()==0
-  assert p.locator('#probeLimit option').all_text_contents()==[str(i) for i in range(1,11)]
-  assert p.input_value('#probeLimit')=='3'
-  p.select_option('#probeLimit','7')
+  assert p.locator('#probeLimit option').all_text_contents()==['3','5','10']
+  assert p.input_value('#probeLimit')=='10'
+  p.select_option('#probeLimit','3')
   box=p.locator('#parallel')
   label=p.locator('#parallelText')
   blank=box.locator('..')
@@ -46,9 +46,10 @@ with sync_playwright() as w:
   box.press('Space')
   assert box.is_checked()
   p.click('#cancel')
-  p.evaluate("""localStorage.config=JSON.stringify({prefix:'https://old.example/api?url=',auto:false,parallel:true,type:'json'})""")
+  assert p.evaluate("[20,30,40,50].every(n=>loadStations({probeLimitVersion:2,probeLimit:n}).probeLimit===10)")
+  p.evaluate("""localStorage.config=JSON.stringify({prefix:'https://old.example/api?url=',auto:false,probeLimit:3,parallel:true,type:'json'})""")
   p.reload()
-  assert p.evaluate("config.probeLimit===3")
+  assert p.evaluate("config.probeLimit===10")
   p.evaluate("open('https://www.iqiyi.com/v_sample.html')")
   check_header()
   assert p.evaluate("mode==='player'&&source.endsWith('v_sample.html')&&stationConfig().length===14")
@@ -84,7 +85,7 @@ with sync_playwright() as w:
   assert p.input_value('#presets').startswith('https://two.example')
   assert p.input_value('#probeLimit')=='5'
   p.click('#reset')
-  assert p.input_value('#probeLimit')=='3'
+  assert p.input_value('#probeLimit')=='10'
   p.click('#cancel')
   p.click('#settings')
   assert p.input_value('#probeLimit')=='5'
@@ -107,9 +108,9 @@ with sync_playwright() as w:
   assert p.evaluate("calls.filter(x=>x.url.includes('.example/')).length===1&&calls.at(-1).url.startsWith('https://two.example/new?url=')")
   p.click('#settings')
   p.evaluate("window.prevSession=session")
-  p.select_option('#probeLimit','1')
+  p.select_option('#probeLimit','3')
   p.click('#save')
-  assert p.evaluate("session===prevSession&&config.probeLimit===1&&!config.parallel")
+  assert p.evaluate("session===prevSession&&config.probeLimit===3&&!config.parallel")
   p.click('#settings')
   p.locator('.custom-row').nth(1).get_by_text('删除').click()
   p.click('#cancel')

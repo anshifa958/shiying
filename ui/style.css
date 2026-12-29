@@ -358,8 +358,6 @@ p,small{color:#9ca6bd}
 .route.pending small{color:#adb9cf}
 .route.ok:hover{border-color:#678781}
 .route.ok small,.route.playing small,.route.playing span{color:#6deac9}
-.route.bad{background:#20232d}
-.route.bad small{color:#d69799}
 .route.playing{background:#193936;border-color:#5be1bf}
 #unavailable{font-size:12px;color:#929cb1;margin-top:10px;line-height:1.8;overflow-wrap:anywhere}
 #unavailable:empty,.toolbar:has(#official[hidden]){display:none}

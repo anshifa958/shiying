@@ -6,7 +6,7 @@ from playwright.async_api import async_playwright
 async def main():
  with tempfile.TemporaryDirectory() as folder:
   clip=Path(folder)/'history.mp4'
-  subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=c=0x274759:s=640x360:r=10:d=120',
+  subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=c=0x274759:s=640x360:r=10:d=600',
                  '-an','-vcodec','libx264','-preset','ultrafast','-movflags','faststart',str(clip)],check=True)
   fixture=base64.b64encode(clip.read_bytes()).decode()
  async with async_playwright() as pw:
