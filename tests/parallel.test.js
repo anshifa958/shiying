@@ -295,7 +295,7 @@ test('1080P 通过后继续补位，五秒内 4K 通过立即播放并中止其�
  await tick()
  assert.equal(s.calls.length,s.presets.length)
  assert.equal(new Set(s.calls.map(c=>new URL(c.url).hostname)).size,s.calls.length)
- assert.match(s.$('progress').textContent,/13 站解析中/)
+ assert.ok(s.$('progress').textContent.includes(s.presets.length+' 站解析中'))
  s.calls.at(-1).resolve({url:'https://example.org/last.mp4'})
  await tick()
  assert.equal(s.probes.length,1)
@@ -555,7 +555,7 @@ test('站点和首帧超时不展示，单线超时保留同站其他线路，�
  s.errors[0](Error('超时'))
  assert.equal(list.length,1)
  assert.match(s.plays.at(-1),/d.mp4$/)
- assert.match(s.$('progress').textContent,/^1 \/ 13 站有结果/)
+ assert.ok(s.$('progress').textContent.startsWith('1 / '+s.presets.length+' 站有结果'))
 })
 test('只有一条线路时检测完成立即起播',async t=>{
  const s=session({parallel:false})

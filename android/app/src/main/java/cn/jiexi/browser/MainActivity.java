@@ -62,6 +62,16 @@ public class MainActivity extends Activity {
         view.setWebChromeClient(new WebChromeClient());
         view.setDownloadListener((a,b,c,d,e)->{});
         view.setWebViewClient(new CastWebClient(){
+            // ik9's embedded player shrinks with display density and rejects a narrow layout.
+            private void sizePlayer(WebView v,String url){
+                if(probes.get(id)!=v||!"yparse.ik9.cc".equals(Uri.parse(url).getHost()))return;
+                v.evaluateJavascript("(()=>{if(!document.head||document.getElementById('sy-ik9'))return;"+
+                    "const style=document.createElement('style');style.id='sy-ik9';"+
+                    "style.textContent='iframe{min-width:'+Math.ceil(960*devicePixelRatio)+'px!important}';"+
+                    "document.head.appendChild(style)})()",null);
+            }
+            @Override public void onPageCommitVisible(WebView v,String url){sizePlayer(v,url);}
+            @Override public void onPageFinished(WebView v,String url){sizePlayer(v,url);}
             @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){
                 Uri uri=r.getUrl();
                 return !"https".equals(uri.getScheme())||

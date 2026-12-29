@@ -16,9 +16,30 @@ test('直链站为独立预置项，旧入口迁移到实际解析站',()=>{
  assert.equal(directPrefix('https://bfq.txnp.cn/player?url='),'https://art.txnp.cn/?url=')
  assert.equal(directPrefix('https://example.org/custom'),'https://example.org/custom')
  assert.ok(lines.some(s=>s.name==='ckplayer'&&s.kind==='probe'))
- assert.ok(!lines.some(s=>/1907|ik9|qianqi|maccms|xukzhao/.test(s.prefix)))
+ assert.ok(!lines.some(s=>/1907|qianqi|maccms|xukzhao/.test(s.prefix)))
  assert.ok(isHls('https://jx.lxyy.club/txnp-hls.php?ticket=value'))
  assert.ok(!isHls('https://example.org/foo.mp4'))
+})
+test('ik9 独立检测腾讯和爱奇艺的官网链接，可单独设为默认站或移除',async()=>{
+ const prefix='https://yparse.ik9.cc/index.php?url='
+ const config={parallel:false,prefix}
+ const pages=[]
+ const {stationConfig,resolveStation,sample}=load({config,readMediaPage:async page=>{
+  pages.push(page)
+  return {stream_url:'https://example.org/video.m3u8'}
+ }})
+ const [station]=stationConfig()
+ assert.equal(station.name,'ik9')
+ assert.equal(station.kind,'probe')
+ const urls=[sample,'https://www.iqiyi.com/v_sample.html']
+ for(const url of urls){
+  const result=await resolveStation(station,{url,cache:new Map()})
+  assert.equal(result.stream,'https://example.org/video.m3u8')
+ }
+ assert.deepEqual(pages,urls.map(url=>prefix+url))
+ config.parallel=true
+ config.removed=[prefix]
+ assert.ok(!stationConfig().some(s=>s.prefix===prefix))
 })
 test('独立读取智能播放器直链，拒绝非媒体和非 HTTPS 地址',async()=>{
  let calls=0

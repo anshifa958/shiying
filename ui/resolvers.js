@@ -12,7 +12,8 @@ const sources=[
  ['77FLV','https://jx.77flv.cc/?url=','probe'],
  ['M3U8TV','https://jx.m3u8.tv/jiexi/?url=','probe'],
  ['playm3u8','https://www.playm3u8.cn/jiexi.php?url=','probe'],
- ['ckplayer','https://www.ckplayer.vip/jiexi/?url=','probe']
+ ['ckplayer','https://www.ckplayer.vip/jiexi/?url=','probe'],
+ ['ik9','https://yparse.ik9.cc/index.php?url=','probe']
 ]
 const presets=sources.map(s=>s[1])
 // Migrate previously saved presets without touching other custom JSON endpoints.

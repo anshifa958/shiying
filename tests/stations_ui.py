@@ -52,13 +52,14 @@ with sync_playwright() as w:
   assert p.evaluate("config.probeLimit===10")
   p.evaluate("open('https://www.iqiyi.com/v_sample.html')")
   check_header()
-  assert p.evaluate("mode==='player'&&source.endsWith('v_sample.html')&&stationConfig().length===14")
+  assert p.evaluate("mode==='player'&&source.endsWith('v_sample.html')&&stationConfig().length===presets.length+1")
   p.evaluate("home();browse('https://www.iqiyi.com/');visited('https://www.iqiyi.com/v_test.html')")
   assert p.evaluate("mode==='player'&&source.endsWith('v_test.html')")
   p.evaluate("home()")
   p.click('#settings')
   assert p.locator('.custom-row').count()==1
   assert p.input_value('#presets').startswith('https://old.example/')
+  assert p.locator('#presets option[value="https://yparse.ik9.cc/index.php?url="]').count()==1
   p.select_option('#probeLimit','5')
   p.click('#addStation')
   p.fill('#stationName','Second')
@@ -89,7 +90,7 @@ with sync_playwright() as w:
   p.click('#cancel')
   p.click('#settings')
   assert p.input_value('#probeLimit')=='5'
-  assert p.evaluate("stationConfig().length===16 && stationConfig().filter(x=>x.name==='Second').length===1")
+  assert p.evaluate("stationConfig().length===presets.length+3 && stationConfig().filter(x=>x.name==='Second').length===1")
   p.click('#addStation')
   p.fill('#prefix','https://discard.example/?url=')
   p.click('#addStation')
@@ -134,7 +135,7 @@ with sync_playwright() as w:
   p.locator('.builtin-row button').first.click()
   p.click('#save')
   p.reload()
-  assert p.evaluate("config.prefix===presets[1]&&stationConfig().length===14&&!stationConfig().some(x=>x.prefix===initial)")
+  assert p.evaluate("config.prefix===presets[1]&&stationConfig().length===presets.length+1&&!stationConfig().some(x=>x.prefix===initial)")
   p.click('#settings')
   p.click('#presetManager summary')
   p.locator('.builtin-row button').first.click()
@@ -146,7 +147,7 @@ with sync_playwright() as w:
   p.click('#settings')
   p.click('#reset')
   p.click('#save')
-  assert p.evaluate("stationConfig().length===15&&config.prefix===initial")
+  assert p.evaluate("stationConfig().length===presets.length+2&&config.prefix===initial")
   assert not errors,errors
   print(width,'ok')
   p.close()

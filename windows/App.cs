@@ -57,6 +57,10 @@ class App : Form {
    options.ProfileName="MediaProbe";options.IsInPrivateModeEnabled=true;
    await view.EnsureCoreWebView2Async(env,options);
    if(!probes.ContainsKey(m.id))return;
+   // Keep ik9's 960px desktop layout on high-DPI displays.
+   if(new Uri(m.url).Host=="yparse.ik9.cc"){
+    using(var g=CreateGraphics())view.ZoomFactor=96.0/g.DpiX;
+   }
    var v=view.CoreWebView2;
    v.IsMuted=true;
    v.Settings.IsWebMessageEnabled=false;

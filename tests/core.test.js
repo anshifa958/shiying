@@ -14,9 +14,9 @@ test('识别官网、移除跟踪参数、保留分 P',()=>{
  assert.equal(official('https://m.iqiyi.com/v_1abc.html?ref=1'),'https://www.iqiyi.com/v_1abc.html')
  assert.ok(official('https://v.youku.com/v_show/id_XABC==.html'))
 })
-test('13 个不同预置项与解析参数',()=>{
- assert.equal(new Set(presets).size,13)
- assert.equal(presets.length,13)
+test('14 个不同预置项与解析参数',()=>{
+ assert.equal(new Set(presets).size,presets.length)
+ assert.equal(presets.length,14)
  assert.equal(presets[0],initial)
  const u=new URL(requestFor({prefix:initial},sample,{selected:{contentId:'demo'}},{episode:2}).url)
  assert.equal(u.searchParams.get('content_id'),'demo')
