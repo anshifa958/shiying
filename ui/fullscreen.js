@@ -191,7 +191,7 @@ function bindPlayer(screen,video){
   })
   window.addEventListener('blur',cancelGesture)
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancelGesture()})
-  // Android draws the battery next to the fullscreen exit button. Follow
+  // Android draws the system clock next to the fullscreen exit button. Follow
   // the overlay's actual visibility, including casting and automatic hiding.
   let controlsObserver
   function syncControls(){

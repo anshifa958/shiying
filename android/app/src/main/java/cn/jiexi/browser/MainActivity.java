@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import android.widget.TextClock;
 import org.json.JSONObject;
 import java.io.*;
 import java.net.*;
@@ -129,18 +130,18 @@ public class MainActivity extends Activity {
     View fullscreen;
     int orientationBeforeFullscreen;
     View exitVideo;
-    BatteryBadge battery;
+    TextClock systemClock;
     boolean websiteFullscreen;
     final Runnable hideWebsiteExit=()->{
         if(websiteFullscreen&&exitVideo!=null){
             exitVideo.setVisibility(View.GONE);
-            battery.setVisibility(View.GONE);
+            systemClock.setVisibility(View.GONE);
         }
     };
     void showWebsiteExit(){
         exitVideo.removeCallbacks(hideWebsiteExit);
         exitVideo.setVisibility(View.VISIBLE);
-        battery.setVisibility(View.VISIBLE);
+        systemClock.setVisibility(View.VISIBLE);
         exitVideo.postDelayed(hideWebsiteExit,2600);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -229,7 +230,7 @@ public class MainActivity extends Activity {
                 frame.setPadding(0,0,0,0);
                 frame.addView(v,new FrameLayout.LayoutParams(-1,-1));
                 websiteFullscreen=view==web;
-                addBattery();
+                addSystemClock();
                 if(websiteFullscreen)addWebsiteExit();
 
                 setVideoFullscreenBars(true);
@@ -240,14 +241,25 @@ public class MainActivity extends Activity {
         frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
         return view;
     }
-    void addBattery(){
+    void addSystemClock(){
         float scale=getResources().getDisplayMetrics().density;
-        battery=new BatteryBadge(this);
-        // Center the badge beside the 40dp player or 48dp website close button.
+        systemClock=new TextClock(this);
+        systemClock.setTextColor(0xffffffff);
+        systemClock.setTextSize(13);
+        systemClock.setGravity(Gravity.CENTER);
+        systemClock.setSingleLine();
+        systemClock.setIncludeFontPadding(false);
+        int horizontal=Math.round(9*scale);
+        systemClock.setPadding(horizontal,0,horizontal,0);
+        android.graphics.drawable.GradientDrawable background=new android.graphics.drawable.GradientDrawable();
+        background.setCornerRadius(14*scale);
+        background.setColor(0xc910141e);
+        systemClock.setBackground(background);
+        // Center the clock beside the 40dp player or 48dp website close button.
         FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,Math.round(28*scale),Gravity.TOP|Gravity.RIGHT);
         params.topMargin=Math.round((websiteFullscreen?22:20)*scale);
         params.rightMargin=Math.round((websiteFullscreen?66:62)*scale);
-        frame.addView(battery,params);
+        frame.addView(systemClock,params);
     }
     void addWebsiteExit(){
         android.widget.TextView close=new android.widget.TextView(MainActivity.this);
@@ -291,8 +303,8 @@ public class MainActivity extends Activity {
             frame.removeView(exitVideo);
             exitVideo=null;
         }
-        frame.removeView(battery);
-        battery=null;
+        frame.removeView(systemClock);
+        systemClock=null;
         frame.removeView(fullscreen);
         fullscreen=null;
         setRequestedOrientation(orientationBeforeFullscreen);
@@ -335,7 +347,7 @@ public class MainActivity extends Activity {
                     if(cmd.startsWith("cast")){if(!isDestroyed()&&!isFinishing())cast.handle(MainActivity.this,m);return;}
                     switch(cmd){
                     case "playerControls":
-                        if(battery!=null&&!websiteFullscreen)battery.setVisibility(m.optBoolean("body")?View.VISIBLE:View.GONE);
+                        if(systemClock!=null&&!websiteFullscreen)systemClock.setVisibility(m.optBoolean("body")?View.VISIBLE:View.GONE);
                         break;
                     case "mediaProbe":probe(m.optInt("id"),url);break;
                     case "cancelProbe":endProbe(m.optInt("id"),null);break;

@@ -202,7 +202,7 @@ test('横屏按起点划分左右各三分之一，跨区不切换，中间仍�
  assert.equal(video.playbackRate,1.5)
 })
 
-test('安卓电量仅跟随全屏控件显隐，退出全屏后不再同步',()=>{
+test('安卓系统时间仅跟随全屏控件显隐，退出全屏后不再同步',()=>{
  const {screen,doc,window,touch,wait,calls}=player()
  let changed
  window.MutationObserver=class{
