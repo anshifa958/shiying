@@ -125,17 +125,19 @@ test('纵滑保留亮度和音量，触摸释放后仍可双击暂停',()=>{
  assert.equal(video.paused,true)
 })
 
-test('横屏上下边缘和中间三分之一竖滑无效，移动到其他区域也不接管',()=>{
+test('横屏上下各六分之一和中间三分之一竖滑无效，移动到其他区域也不接管',()=>{
  const {video,window,touch,calls,wait}=player()
  window.innerWidth=900
- window.innerHeight=360
- video.getBoundingClientRect=()=>({width:900,height:360,left:0})
- for(const x of [100,450,800]){
-  for(const y of [0,32,328,359]){
-   touch('pointerdown',x,y)
-   touch('pointermove',x,180)
-   touch('pointermove',x,220)
-   touch('pointerup',x,220)
+ video.getBoundingClientRect=()=>({width:900,height:window.innerHeight,left:0})
+ for(const height of [360,480]){
+  window.innerHeight=height
+  for(const x of [100,450,800]){
+   for(const y of [0,height/6,height*5/6,height-1]){
+    touch('pointerdown',x,y)
+    touch('pointermove',x,180)
+    touch('pointermove',x,220)
+    touch('pointerup',x,220)
+   }
   }
  }
  for(const x of [300,450,599]){
@@ -155,7 +157,7 @@ test('横屏按起点划分左右各三分之一，跨区不切换，中间仍�
  window.innerWidth=900
  window.innerHeight=360
  video.getBoundingClientRect=()=>({width:900,height:360,left:0})
- for(const [x,y] of [[299,33],[600,327]]){
+ for(const [x,y] of [[299,61],[600,299]]){
   touch('pointerdown',x,y)
   touch('pointermove',x,180)
   touch('pointermove',900-x,120)

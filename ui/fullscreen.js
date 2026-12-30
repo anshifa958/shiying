@@ -111,7 +111,8 @@ function bindPlayer(screen,video){
   const x=g.x-g.bounds.left,width=g.bounds.width
   if(window.innerWidth<=window.innerHeight)return x<width/2?'light':'volume'
   // Use the initial touch so a system swipe stays reserved all the way in.
-  if(g.y<=32||window.innerHeight-g.y<=32)return null
+  const edge=window.innerHeight/6
+  if(g.y<=edge||window.innerHeight-g.y<=edge)return null
   if(x<width/3)return 'light'
   if(x>=2*width/3)return 'volume'
   return null
