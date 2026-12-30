@@ -25,7 +25,7 @@ function player(system=true){
  const screen=Object.assign(get('screen'),{ownerDocument:doc})
  const video=Object.assign(get('video'),{paused:false,readyState:4,duration:400,currentTime:120,
   playbackRate:1.5,defaultPlaybackRate:1.5,buffered:{length:0},src:'test',pause(){this.paused=true}})
- const window=Object.assign(element(),{Native:{supportsSystemLevels:()=>system}})
+ const window=Object.assign(element(),{innerWidth:400,innerHeight:800,Native:{supportsSystemLevels:()=>system}})
  const context={window,send:(...args)=>calls.push(args),
   setTimeout(fn,ms){timers.set(++serial,{fn,ms});return serial},clearTimeout:id=>timers.delete(id)}
  const ui=vm.runInNewContext(code+'\nbindPlayer',context)(screen,video)
@@ -123,6 +123,54 @@ test('纵滑保留亮度和音量，触摸释放后仍可双击暂停',()=>{
  assert.deepEqual(calls.filter(a=>a[0]==='levelMove').map(a=>a[1]),['light','volume'])
  for(let i=0;i<2;i++){touch('pointerdown');touch('pointerup');wait(80)}
  assert.equal(video.paused,true)
+})
+
+test('横屏上下边缘和中间三分之一竖滑无效，移动到其他区域也不接管',()=>{
+ const {video,window,touch,calls,wait}=player()
+ window.innerWidth=900
+ window.innerHeight=360
+ video.getBoundingClientRect=()=>({width:900,height:360,left:0})
+ for(const x of [100,450,800]){
+  for(const y of [0,32,328,359]){
+   touch('pointerdown',x,y)
+   touch('pointermove',x,180)
+   touch('pointermove',x,220)
+   touch('pointerup',x,220)
+  }
+ }
+ for(const x of [300,450,599]){
+  touch('pointerdown',x,180)
+  touch('pointermove',x,150)
+  touch('pointermove',850,100)
+  wait(350)
+  touch('pointerup',850,100)
+ }
+ assert.deepEqual(calls,[])
+ assert.equal(video.currentTime,120)
+ assert.equal(video.playbackRate,1.5)
+})
+
+test('横屏按起点划分左右各三分之一，跨区不切换，中间仍可横滑和长按',()=>{
+ const {video,window,touch,calls,wait}=player()
+ window.innerWidth=900
+ window.innerHeight=360
+ video.getBoundingClientRect=()=>({width:900,height:360,left:0})
+ for(const [x,y] of [[299,33],[600,327]]){
+  touch('pointerdown',x,y)
+  touch('pointermove',x,180)
+  touch('pointermove',900-x,120)
+  touch('pointerup',900-x,120)
+ }
+ assert.deepEqual(calls.filter(a=>a[0]==='levelMove').map(a=>a[1]),['light','light','volume','volume'])
+ touch('pointerdown',450,180)
+ touch('pointermove',650,180)
+ touch('pointerup',650,180)
+ assert.ok(video.currentTime>120)
+ touch('pointerdown',450,180)
+ wait(300)
+ assert.equal(video.playbackRate,2)
+ touch('pointerup',450,180)
+ assert.equal(video.playbackRate,1.5)
 })
 
 test('桌面播放器不启用安卓手势',()=>{

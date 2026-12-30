@@ -107,6 +107,15 @@ function bindPlayer(screen,video){
   get('levelHud').hidden=true
   send('levelRestore')
  }
+ function levelSide(g){
+  const x=g.x-g.bounds.left,width=g.bounds.width
+  if(window.innerWidth<=window.innerHeight)return x<width/2?'light':'volume'
+  // Use the initial touch so a system swipe stays reserved all the way in.
+  if(g.y<=32||window.innerHeight-g.y<=32)return null
+  if(x<width/3)return 'light'
+  if(x>=2*width/3)return 'volume'
+  return null
+ }
  if(system){
   screen.classList.add('system-levels')
   const cast=get('castButton')
@@ -150,9 +159,10 @@ function bindPlayer(screen,video){
      g.span=Math.min(video.duration,180,45+1.62*Math.sqrt(video.duration))
      hint.classList.remove('hold')
     }else{
+     g.side=levelSide(g)
+     if(!g.side){endGesture();return}
      g.mode='level'
      levelId=g.id
-     g.side=g.x-g.bounds.left<g.bounds.width/2?'light':'volume'
      send('levelStart',g.side,0,g.id)
     }
    }
