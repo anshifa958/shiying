@@ -11,7 +11,7 @@ function player(system=true){
  function element(){
   const classes=new Set()
   return Object.assign(new EventTarget(),{
-   children:[],style:{setProperty(){}},classList:{
+   children:[],style:{setProperty(key,value){this[key]=value}},classList:{
     add:c=>classes.add(c),remove:c=>classes.delete(c),contains:c=>classes.has(c),
     toggle:(c,on)=>on?classes.add(c):classes.delete(c)
    },
@@ -91,6 +91,36 @@ test('播放中长按 300ms 临时 2×，松手、暂停、切后台和投屏均
   assert.equal(hint.hidden,true)
   assert.equal(video.currentTime,120)
  }
+})
+
+test('倍速提示以可见视频高度的 10% 为中心，排除上下黑边并随画幅变化更新',()=>{
+ const {video,screen,touch,wait,hint,window}=player()
+ const center=()=>parseFloat(hint.style['--hold-center'])
+ let bounds={width:720,height:1560,top:0,left:0}
+ screen.getBoundingClientRect=video.getBoundingClientRect=()=>bounds
+ video.videoWidth=720
+ video.videoHeight=1280
+ touch('pointerdown')
+ wait(300)
+ assert.equal(center(),268) // 140 + 1280 * 10%
+ video.videoHeight=1560
+ video.dispatchEvent(new Event('resize'))
+ assert.equal(center(),156)
+ bounds={width:900,height:360,top:0,left:0}
+ window.dispatchEvent(new Event('resize'))
+ assert.equal(center(),36) // 左右黑边不影响纵向位置
+ video.videoWidth=3000
+ video.videoHeight=1000
+ video.dispatchEvent(new Event('resize'))
+ assert.equal(center(),60)
+ bounds={width:360,height:204,top:96,left:20}
+ window.dispatchEvent(new Event('resize'))
+ assert.equal(center(),54) // 内嵌播放器的页面偏移不计入视频高度
+ touch('pointerup')
+ touch('pointerdown')
+ touch('pointermove',340)
+ assert.equal(hint.classList.contains('hold'),false)
+ touch('pointerup',340)
 })
 
 test('取消横滑不跳转，暂停时长按不加速，无时长不跳转',()=>{

@@ -124,6 +124,20 @@ function bindPlayer(screen,video){
   get('sound').hidden=true
   get('expand').before(get('morePlay'))
   label('morePlay','倍速')
+  // Match the centered object-fit:contain picture, excluding the letterbox bars.
+  function positionHold(){
+   if(gesture?.mode!=='hold')return
+   const {width,height,top}=video.getBoundingClientRect()
+   if(!width||!height)return
+   const picture=video.videoWidth&&video.videoHeight
+    ?Math.min(height,width*video.videoHeight/video.videoWidth):height
+   const center=top-screen.getBoundingClientRect().top+(height-picture)/2+picture*.10
+   hint.style.setProperty('--hold-center',Math.max(center,(hint.offsetHeight||0)/2)+'px')
+  }
+  video.addEventListener('resize',positionHold)
+  video.addEventListener('loadedmetadata',positionHold)
+  if(window.ResizeObserver)new window.ResizeObserver(positionHold).observe(video)
+  else window.addEventListener('resize',positionHold)
   video.addEventListener('contextmenu',e=>e.preventDefault())
   video.addEventListener('pointerdown',e=>{
    if(e.pointerType!=='touch'||!e.isPrimary||screen.classList.contains('casting'))return
@@ -142,6 +156,7 @@ function bindPlayer(screen,video){
     hint.classList.add('hold')
     hint.textContent='▶▶  2× 播放中'
     hint.hidden=false
+    positionHold()
    },300)
   })
   video.addEventListener('pointermove',e=>{
