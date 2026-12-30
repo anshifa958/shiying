@@ -164,7 +164,10 @@ function bindWatchHistory(){
    pageSelect.replaceChildren(...Array.from({length:pages},(_,i)=>new Option((i+1)+' / '+pages,i+1)))
   }
   pageSelect.value=page
-  if(scroll)$('historyScroll').scrollTop=0
+  if(scroll){
+   $('historyScroll').scrollTop=0
+   panel.scrollTop=0
+  }
   updateSelection()
  }
  function draw(reset=true){

@@ -106,8 +106,12 @@ function renderCards(list,append=false){
   img.alt=v.title
   img.src=v.img
   wrap.append(img)
-  if(v.year)wrap.append(el('span',v.year,'year'))
-  if(v.badge)wrap.append(el('span',v.badge,'badge'))
+  if(v.year||v.badge){
+   const labels=el('span',null,'cover-labels')
+   if(v.year)labels.append(el('span',v.year,'year'))
+   if(v.badge)labels.append(el('span',v.badge,'badge'))
+   wrap.append(labels)
+  }
   if(term||v.tag)wrap.append(el('b',term?sites[v.platform][0]:v.tag))
   b.append(wrap,el('strong',v.title),el('small',v.desc||sites[site][0]))
   if(v.detail&&v.detail!==v.tag)b.append(el('small',v.detail,'detail'))
@@ -116,7 +120,13 @@ function renderCards(list,append=false){
   return b
  }))
 }
+function measureHeader(){
+ const height=Math.ceil($('bar').getBoundingClientRect().height)+'px'
+ if(document.documentElement.style.getPropertyValue('--bar-height')!==height)
+  document.documentElement.style.setProperty('--bar-height',height)
+}
 function layout(){
+ measureHeader()
  const web=mode==='browse'
  $('webTools').hidden=!web
  document.body.classList.toggle('browsing',web)
@@ -348,6 +358,10 @@ $('retry').onclick=()=>resolveVideo()
 $('address').onsearch=()=>{if(!$('address').value&&term&&mode==='start')returnToFeed()}
 
 window.addEventListener('resize',layout)
+if(typeof ResizeObserver==='function'){
+ const observer=new ResizeObserver(()=>mode==='browse'?layout():measureHeader())
+ for(const id of ['bar','platforms','webTools'])observer.observe($(id))
+}
 window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')&&(mode!=='start'||term)&&!document.fullscreenElement)window.back()})
 view('start')
 if(casting)send('castReady')
