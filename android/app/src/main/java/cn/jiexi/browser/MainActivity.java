@@ -129,13 +129,18 @@ public class MainActivity extends Activity {
     View fullscreen;
     int orientationBeforeFullscreen;
     View exitVideo;
+    BatteryBadge battery;
     boolean websiteFullscreen;
     final Runnable hideWebsiteExit=()->{
-        if(websiteFullscreen&&exitVideo!=null)exitVideo.setVisibility(View.GONE);
+        if(websiteFullscreen&&exitVideo!=null){
+            exitVideo.setVisibility(View.GONE);
+            battery.setVisibility(View.GONE);
+        }
     };
     void showWebsiteExit(){
         exitVideo.removeCallbacks(hideWebsiteExit);
         exitVideo.setVisibility(View.VISIBLE);
+        battery.setVisibility(View.VISIBLE);
         exitVideo.postDelayed(hideWebsiteExit,2600);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
@@ -224,6 +229,7 @@ public class MainActivity extends Activity {
                 frame.setPadding(0,0,0,0);
                 frame.addView(v,new FrameLayout.LayoutParams(-1,-1));
                 websiteFullscreen=view==web;
+                addBattery();
                 if(websiteFullscreen)addWebsiteExit();
 
                 setVideoFullscreenBars(true);
@@ -233,6 +239,15 @@ public class MainActivity extends Activity {
         });
         frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
         return view;
+    }
+    void addBattery(){
+        float scale=getResources().getDisplayMetrics().density;
+        battery=new BatteryBadge(this);
+        // Center the badge beside the 40dp player or 48dp website close button.
+        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,Math.round(28*scale),Gravity.TOP|Gravity.RIGHT);
+        params.topMargin=Math.round((websiteFullscreen?22:20)*scale);
+        params.rightMargin=Math.round((websiteFullscreen?66:62)*scale);
+        frame.addView(battery,params);
     }
     void addWebsiteExit(){
         android.widget.TextView close=new android.widget.TextView(MainActivity.this);
@@ -276,6 +291,8 @@ public class MainActivity extends Activity {
             frame.removeView(exitVideo);
             exitVideo=null;
         }
+        frame.removeView(battery);
+        battery=null;
         frame.removeView(fullscreen);
         fullscreen=null;
         setRequestedOrientation(orientationBeforeFullscreen);
@@ -317,6 +334,9 @@ public class MainActivity extends Activity {
                     if(cmd.startsWith("level")){if(!isDestroyed()&&!isFinishing())levels.handle(m);return;}
                     if(cmd.startsWith("cast")){if(!isDestroyed()&&!isFinishing())cast.handle(MainActivity.this,m);return;}
                     switch(cmd){
+                    case "playerControls":
+                        if(battery!=null&&!websiteFullscreen)battery.setVisibility(m.optBoolean("body")?View.VISIBLE:View.GONE);
+                        break;
                     case "mediaProbe":probe(m.optInt("id"),url);break;
                     case "cancelProbe":endProbe(m.optInt("id"),null);break;
                     case "ykLoad":loadListing(url);break;

@@ -191,7 +191,22 @@ function bindPlayer(screen,video){
   })
   window.addEventListener('blur',cancelGesture)
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancelGesture()})
-  doc.addEventListener('fullscreenchange',cancelGesture)
+  // Android draws the battery next to the fullscreen exit button. Follow
+  // the overlay's actual visibility, including casting and automatic hiding.
+  let controlsObserver
+  function syncControls(){
+   const visible=!screen.classList.contains('controls-idle')&&!screen.classList.contains('casting')
+   send('playerControls','',visible)
+  }
+  doc.addEventListener('fullscreenchange',()=>{
+   cancelGesture()
+   controlsObserver?.disconnect()
+   if(doc.fullscreenElement===screen){
+    controlsObserver=new window.MutationObserver(syncControls)
+    controlsObserver.observe(screen,{attributes:true,attributeFilter:['class']})
+    syncControls()
+   }
+  })
  }
  screen.addEventListener('focusin',wake)
  function togglePlay(){

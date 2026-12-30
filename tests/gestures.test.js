@@ -38,6 +38,7 @@ function player(system=true){
    doc.dispatchEvent(Object.defineProperty(event(),'target',{value:video}))
   }
   video.dispatchEvent(event())
+  if(type==='pointerdown')screen.dispatchEvent(Object.defineProperty(event(),'target',{value:video}))
   if(type==='pointerup')touch('lostpointercapture',x,y,id)
  }
  return {video,screen,doc,window,calls,wait,touch,ui,hint:get('gestureHud'),seek:get('timeline')}
@@ -199,6 +200,37 @@ test('横屏按起点划分左右各三分之一，跨区不切换，中间仍�
  assert.equal(video.playbackRate,2)
  touch('pointerup',450,180)
  assert.equal(video.playbackRate,1.5)
+})
+
+test('安卓电量仅跟随全屏控件显隐，退出全屏后不再同步',()=>{
+ const {screen,doc,window,touch,wait,calls}=player()
+ let changed
+ window.MutationObserver=class{
+  constructor(fn){this.notify=fn}
+  observe(target,options){
+   assert.equal(target,screen)
+   assert.equal(options.attributeFilter[0],'class')
+   changed=this.notify
+  }
+  disconnect(){changed=null}
+ }
+ doc.fullscreenElement=screen
+ doc.dispatchEvent(new Event('fullscreenchange'))
+ wait(2700)
+ changed()
+ touch('pointerdown')
+ touch('pointerup')
+ wait(310)
+ changed()
+ screen.classList.add('casting')
+ changed()
+ screen.classList.remove('casting')
+ changed()
+ assert.deepEqual(calls.map(c=>c[0]),Array(5).fill('playerControls'))
+ assert.deepEqual(calls.map(c=>c[2]),[true,false,true,false,true])
+ doc.fullscreenElement=null
+ doc.dispatchEvent(new Event('fullscreenchange'))
+ assert.equal(changed,null)
 })
 
 test('桌面播放器不启用安卓手势',()=>{
