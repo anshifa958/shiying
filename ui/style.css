@@ -575,7 +575,8 @@ p,small{color:#9ca6bd}
 #overlay svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
 #overlay .solid{fill:currentColor;stroke:none}
 #overlay #exitFull{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));border-radius:50%;background:#10141ec9}
-#screen:not(:fullscreen) #exitFull{display:none}
+/* Android places the clock and exit button together outside the WebView. */
+#screen:not(:fullscreen) #exitFull,#screen.system-levels #exitFull{display:none}
 #transport{position:absolute;bottom:0;width:100%;height:var(--bar);padding:0 14px 6px;background:linear-gradient(#0005,#000b)}
 #transport:before{position:absolute;bottom:100%;left:0;right:0;height:50px;background:linear-gradient(#0000,#0005);content:"";pointer-events:none}
 .control-row{display:flex;align-items:center;gap:4px}

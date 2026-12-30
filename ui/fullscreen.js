@@ -191,7 +191,7 @@ function bindPlayer(screen,video){
   })
   window.addEventListener('blur',cancelGesture)
   doc.addEventListener('visibilitychange',()=>{if(doc.hidden)cancelGesture()})
-  // Android draws the system clock next to the fullscreen exit button. Follow
+  // Android groups the clock and exit button in one native row. Follow
   // the overlay's actual visibility, including casting and automatic hiding.
   let controlsObserver
   function syncControls(){

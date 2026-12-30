@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.*;
 import android.webkit.*;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextClock;
 import org.json.JSONObject;
 import java.io.*;
@@ -129,25 +130,20 @@ public class MainActivity extends Activity {
     }
     View fullscreen;
     int orientationBeforeFullscreen;
-    View exitVideo;
-    TextClock systemClock;
+    LinearLayout fullscreenActions;
     boolean websiteFullscreen;
     final Runnable hideWebsiteExit=()->{
-        if(websiteFullscreen&&exitVideo!=null){
-            exitVideo.setVisibility(View.GONE);
-            systemClock.setVisibility(View.GONE);
-        }
+        if(websiteFullscreen&&fullscreenActions!=null)fullscreenActions.setVisibility(View.GONE);
     };
     void showWebsiteExit(){
-        exitVideo.removeCallbacks(hideWebsiteExit);
-        exitVideo.setVisibility(View.VISIBLE);
-        systemClock.setVisibility(View.VISIBLE);
-        exitVideo.postDelayed(hideWebsiteExit,2600);
+        fullscreenActions.removeCallbacks(hideWebsiteExit);
+        fullscreenActions.setVisibility(View.VISIBLE);
+        fullscreenActions.postDelayed(hideWebsiteExit,2600);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         // Wait until the touch target is chosen before showing a previously hidden button.
         boolean handled=super.dispatchTouchEvent(event);
-        if(websiteFullscreen&&exitVideo!=null&&event.getActionMasked()==MotionEvent.ACTION_UP)showWebsiteExit();
+        if(websiteFullscreen&&fullscreenActions!=null&&event.getActionMasked()==MotionEvent.ACTION_UP)showWebsiteExit();
         return handled;
     }
     WebChromeClient.CustomViewCallback callback;
@@ -173,8 +169,10 @@ public class MainActivity extends Activity {
         frame.setBackgroundColor(0xff101218);
         setContentView(frame);
         frame.setOnApplyWindowInsetsListener((v,insets)->{
-            if(fullscreen!=null)v.setPadding(0,0,0,0);
-            else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
+            if(fullscreen!=null){
+                v.setPadding(0,0,0,0);
+                positionFullscreenActions(insets);
+            }else v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
                          insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
@@ -230,8 +228,7 @@ public class MainActivity extends Activity {
                 frame.setPadding(0,0,0,0);
                 frame.addView(v,new FrameLayout.LayoutParams(-1,-1));
                 websiteFullscreen=view==web;
-                addSystemClock();
-                if(websiteFullscreen)addWebsiteExit();
+                addFullscreenActions();
 
                 setVideoFullscreenBars(true);
                 setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -241,9 +238,12 @@ public class MainActivity extends Activity {
         frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
         return view;
     }
-    void addSystemClock(){
+    void addFullscreenActions(){
         float scale=getResources().getDisplayMetrics().density;
-        systemClock=new TextClock(this);
+        fullscreenActions=new LinearLayout(this);
+        fullscreenActions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        fullscreenActions.setGravity(Gravity.CENTER_VERTICAL);
+        TextClock systemClock=new TextClock(this);
         systemClock.setTextColor(0xffffffff);
         systemClock.setTextSize(13);
         systemClock.setGravity(Gravity.CENTER);
@@ -255,13 +255,11 @@ public class MainActivity extends Activity {
         background.setCornerRadius(14*scale);
         background.setColor(0xc910141e);
         systemClock.setBackground(background);
-        // Center the clock beside the 40dp player or 48dp website close button.
-        FrameLayout.LayoutParams params=new FrameLayout.LayoutParams(-2,Math.round(28*scale),Gravity.TOP|Gravity.RIGHT);
-        params.topMargin=Math.round((websiteFullscreen?22:20)*scale);
-        params.rightMargin=Math.round((websiteFullscreen?66:62)*scale);
-        frame.addView(systemClock,params);
-    }
-    void addWebsiteExit(){
+        LinearLayout.LayoutParams time=new LinearLayout.LayoutParams(-2,-2);
+        time.rightMargin=Math.round(4*scale);
+        systemClock.setMinHeight(Math.round(28*scale));
+        fullscreenActions.addView(systemClock,time);
+
         android.widget.TextView close=new android.widget.TextView(MainActivity.this);
         close.setContentDescription("退出全屏");
         close.setText("×");
@@ -272,16 +270,31 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();
         circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         circle.setColor(0xcb23272e);
-        float scale=getResources().getDisplayMetrics().density;
         int size=Math.round(48*scale),pad=Math.round(4*scale);
         close.setBackground(new android.graphics.drawable.InsetDrawable(circle,pad));
         close.setOnClickListener(button->exitFull());
-        FrameLayout.LayoutParams button=new FrameLayout.LayoutParams(size,size,Gravity.TOP|Gravity.RIGHT);
-        button.rightMargin=Math.round(12*scale);
-        button.topMargin=Math.round(12*scale);
-        exitVideo=close;
-        frame.addView(close,button);
-        showWebsiteExit();
+        fullscreenActions.addView(close,new LinearLayout.LayoutParams(size,size));
+        frame.addView(fullscreenActions,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT));
+        positionFullscreenActions(frame.getRootWindowInsets());
+        if(websiteFullscreen)showWebsiteExit();
+    }
+    void positionFullscreenActions(WindowInsets insets){
+        if(fullscreenActions==null)return;
+        int top=0,right=0;
+        if(insets!=null&&android.os.Build.VERSION.SDK_INT>=28){
+            DisplayCutout cutout=insets.getDisplayCutout();
+            if(cutout!=null){
+                top=cutout.getSafeInsetTop();
+                right=cutout.getSafeInsetRight();
+            }
+        }
+        int margin=Math.round(10*getResources().getDisplayMetrics().density);
+        FrameLayout.LayoutParams params=(FrameLayout.LayoutParams)fullscreenActions.getLayoutParams();
+        if(params.topMargin!=top+margin||params.rightMargin!=right+margin){
+            params.topMargin=top+margin;
+            params.rightMargin=right+margin;
+            fullscreenActions.setLayoutParams(params);
+        }
     }
     void setVideoFullscreenBars(boolean on){
         if(android.os.Build.VERSION.SDK_INT>=30){
@@ -298,13 +311,11 @@ public class MainActivity extends Activity {
     void exitFull(){
         if(fullscreen==null)return;
         websiteFullscreen=false;
-        if(exitVideo!=null){
-            exitVideo.removeCallbacks(hideWebsiteExit);
-            frame.removeView(exitVideo);
-            exitVideo=null;
+        if(fullscreenActions!=null){
+            fullscreenActions.removeCallbacks(hideWebsiteExit);
+            frame.removeView(fullscreenActions);
+            fullscreenActions=null;
         }
-        frame.removeView(systemClock);
-        systemClock=null;
         frame.removeView(fullscreen);
         fullscreen=null;
         setRequestedOrientation(orientationBeforeFullscreen);
@@ -347,7 +358,7 @@ public class MainActivity extends Activity {
                     if(cmd.startsWith("cast")){if(!isDestroyed()&&!isFinishing())cast.handle(MainActivity.this,m);return;}
                     switch(cmd){
                     case "playerControls":
-                        if(systemClock!=null&&!websiteFullscreen)systemClock.setVisibility(m.optBoolean("body")?View.VISIBLE:View.GONE);
+                        if(fullscreenActions!=null&&!websiteFullscreen)fullscreenActions.setVisibility(m.optBoolean("body")?View.VISIBLE:View.GONE);
                         break;
                     case "mediaProbe":probe(m.optInt("id"),url);break;
                     case "cancelProbe":endProbe(m.optInt("id"),null);break;
