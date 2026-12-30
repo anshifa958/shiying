@@ -108,11 +108,10 @@ function bindPlayer(screen,video){
   send('levelRestore')
  }
  function levelSide(g){
-  const x=g.x-g.bounds.left,width=g.bounds.width
-  if(window.innerWidth<=window.innerHeight)return x<width/2?'light':'volume'
-  // Use the initial touch so a system swipe stays reserved all the way in.
-  const edge=window.innerHeight/6
-  if(g.y<=edge||window.innerHeight-g.y<=edge)return null
+  // Use the video bounds captured on pointerdown, including its offset in the page.
+  const {left,top,width,height}=g.bounds
+  const x=g.x-left,y=g.y-top,edge=height/6
+  if(y<=edge||height-y<=edge)return null
   if(x<width/3)return 'light'
   if(x>=2*width/3)return 'volume'
   return null

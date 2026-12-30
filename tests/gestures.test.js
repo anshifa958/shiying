@@ -17,7 +17,7 @@ function player(system=true){
    },
    setAttribute(){},append(child){this.children.push(child)},before(){},
    querySelector:element,cloneNode:element,
-   getBoundingClientRect:()=>({width:400,height:225,left:0})
+   getBoundingClientRect:()=>({width:400,height:225,left:0,top:0})
   })
  }
  const get=id=>nodes[id]??=element()
@@ -125,10 +125,36 @@ test('纵滑保留亮度和音量，触摸释放后仍可双击暂停',()=>{
  assert.equal(video.paused,true)
 })
 
+test('竖屏全屏和内嵌播放均按视频区域的六分之一和三分之一划分竖滑',()=>{
+ for(const bounds of [{left:0,top:0,width:360,height:780},{left:20,top:96,width:360,height:204}]){
+  const {video,touch,calls,window}=player()
+  window.innerWidth=bounds.width+2*bounds.left
+  window.innerHeight=780
+  video.getBoundingClientRect=()=>bounds
+  const {left,top,height}=bounds,edge=height/6
+  function swipe(x,y){
+   touch('pointerdown',left+x,top+y)
+   touch('pointermove',left+x,top+y+(y<height/2?30:-30))
+   touch('pointermove',left+360-x,top+height/2)
+   touch('pointerup',left+360-x,top+height/2)
+  }
+  for(const x of [60,300]){
+   swipe(x,edge)
+   swipe(x,height-edge)
+  }
+  for(const x of [120,180,239])swipe(x,height/2)
+  assert.deepEqual(calls,[])
+  assert.equal(video.currentTime,120)
+  swipe(119,edge+1)
+  swipe(240,height-edge-1)
+  assert.deepEqual(calls.filter(a=>a[0]==='levelMove').map(a=>a[1]),['light','light','volume','volume'])
+ }
+})
+
 test('横屏上下各六分之一和中间三分之一竖滑无效，移动到其他区域也不接管',()=>{
  const {video,window,touch,calls,wait}=player()
  window.innerWidth=900
- video.getBoundingClientRect=()=>({width:900,height:window.innerHeight,left:0})
+ video.getBoundingClientRect=()=>({width:900,height:window.innerHeight,left:0,top:0})
  for(const height of [360,480]){
   window.innerHeight=height
   for(const x of [100,450,800]){
@@ -156,7 +182,7 @@ test('横屏按起点划分左右各三分之一，跨区不切换，中间仍�
  const {video,window,touch,calls,wait}=player()
  window.innerWidth=900
  window.innerHeight=360
- video.getBoundingClientRect=()=>({width:900,height:360,left:0})
+ video.getBoundingClientRect=()=>({width:900,height:360,left:0,top:0})
  for(const [x,y] of [[299,61],[600,299]]){
   touch('pointerdown',x,y)
   touch('pointermove',x,180)
