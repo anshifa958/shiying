@@ -49,7 +49,7 @@ test('11 条加速线路均可使用，文件与 GitHub 目录不匹配时切换
  assert.equal(info.duplicates,3)
  assert.equal(results.length,1)
  assert.equal(results[0].prefix,endpoint)
- assert.equal(calls.length,3+2+4*11)
+ assert.equal(calls.length,3+1+2+4*11)
  assert.ok(calls.every(u=>api.githubLines.some(l=>u.startsWith((l.plain?'http://':'https://')+l.host+'/https://'))))
  calls.length=0
  const off=await api.searchGithubStations([],false,new AbortController().signal,()=>{},read)
@@ -78,6 +78,32 @@ test('自动搜索合并三个关键词和指定仓库，跨查询只读取同�
  assert.ok(trees.some(u=>u.includes('/repos/qist/tvbox/')))
  assert.equal(hits.length,1)
  assert.equal(info.duplicates,1)
+})
+test('仓库最近推送优先，旧仓库先下载时保留更新的同址来源',async()=>{
+ const queries=[],trees=[],hits=new Map()
+ const repo=n=>({full_name:'demo/repo'+n,default_branch:'main',pushed_at:'2026-01-0'+n+'T00:00:00Z'})
+ const read=async url=>{
+  if(url.includes('/search/repositories?')){
+   queries.push(new URL(url).searchParams)
+   return JSON.stringify({items:[1,2,3,4,5,6,7].map(repo)})
+  }
+  if(url.endsWith('/repos/qist/tvbox'))return JSON.stringify({...repo(8),full_name:'qist/tvbox'})
+  if(url.includes('/git/trees/')){
+   trees.push(url)
+   return JSON.stringify({tree:[file]})
+  }
+  if(url.includes('qist/tvbox'))await new Promise(done=>setTimeout(done,20))
+  return body
+ }
+ const info=await api.searchGithubStations([],true,new AbortController().signal,(i,r)=>{if(r)hits.set(r.key,r)},read)
+ assert.equal(queries.length,3)
+ assert.ok(queries.every(p=>p.get('sort')==='updated'&&p.get('order')==='desc'))
+ assert.ok(trees[0].includes('qist/tvbox'))
+ assert.ok(trees[1].includes('demo/repo7'))
+ assert.ok(!trees.some(u=>u.includes('demo/repo1')))
+ assert.equal(info.found,1)
+ assert.equal(info.duplicates,6)
+ assert.equal([...hits.values()][0].source,'qist/tvbox · jsm.json')
 })
 test('旧默认站和并行开关被移除，禁用状态和删除记录独立，支持全部禁用',()=>{
  const cfg=api.loadStations({parallel:false,prefix:endpoint,type:'json',removed:[api.presets[1]],disabled:[api.presets[0],endpoint]})

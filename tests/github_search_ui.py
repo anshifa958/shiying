@@ -28,7 +28,8 @@ with sync_playwright() as w:
    const {cmd,id,url}=JSON.parse(s)
    if(cmd!=='githubRequest')return
    window.searchCalls=(window.searchCalls||0)+1
-   const data=url.includes('/search/repositories?')?'{"items":[{"full_name":"demo/config","default_branch":"main"}]}':
+   const data=url.endsWith('/repos/qist/tvbox')?'{"full_name":"qist/tvbox","default_branch":"master","pushed_at":"2026-05-20T08:00:00Z"}':
+     url.includes('/search/repositories?')?'{"items":[{"full_name":"demo/config","default_branch":"main","pushed_at":"2026-01-03T08:00:00Z"}]}':
      url.includes('/git/trees/')?window.tree:window.fixture
    queueMicrotask(()=>reply(id,data,''))
   }}""")
@@ -56,6 +57,7 @@ with sync_playwright() as w:
   p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
   assert p.locator('#githubHits li').count()==31
   assert '2 个仓库' in p.inner_text('#githubStatus')
+  assert 'qist/tvbox' in p.locator('#githubHits .source').first.inner_text()
   assert p.evaluate("toolBody.scrollWidth<=toolBody.clientWidth")
   if os.getenv('UI_SHOTS'):p.screenshot(path=f'.work/search-{width}.png')
   p.evaluate("analyzeStation=async item=>[{item,label:'fixture'}];verifyStation=async()=> '640 × 360'")
@@ -71,7 +73,7 @@ with sync_playwright() as w:
    if how=='system':p.evaluate('window.back()')
    if how=='escape':p.keyboard.press('Escape')
    p.wait_for_selector('#githubHits li')
-   assert p.evaluate("stationTool.open&&toolDocument.value===''&&searchCalls===7")
+   assert p.evaluate("stationTool.open&&toolDocument.value===''&&searchCalls===8")
    assert abs(p.evaluate("toolBody.scrollTop")-top)<2
    assert play.evaluate("button=>button===document.activeElement")
   p.locator('#githubHits button').first.click()

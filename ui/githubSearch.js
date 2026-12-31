@@ -105,15 +105,27 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
  }
  const base='https://api.github.com/'
  const repos=new Map()
+ const newest=(a,b)=>b.updated-a.updated
+ const updated=r=>Date.parse(r.pushed_at)||Date.parse(r.updated_at)||0
+ const seed='qist/tvbox'
+ function remember(r){
+  if(typeof r?.full_name!=='string'||!exact.test(r.full_name)||r.private)return
+  const key=r.full_name.toLowerCase()
+  if(!repos.has(key)||updated(r)>repos.get(key).updated)repos.set(key,{...r,updated:updated(r)})
+ }
  async function lookup(keyword){
-  const params=new URLSearchParams({q:keyword+' in:name,description',per_page:'10',sort:'stars'})
+  if(keyword===seed){
+   const repo=await load(base+'repos/'+seed,api,t=>JSON.parse(t))
+   if(repo?.full_name?.toLowerCase()===seed)remember(repo)
+   return
+  }
+  const params=new URLSearchParams({q:keyword+' in:name,description',per_page:'10',sort:'updated',order:'desc'})
   const found=await load(base+'search/repositories?'+params,api,t=>{
    const data=JSON.parse(t)
-   if(Array.isArray(data.items)&&!data.message)return data.items.filter(r=>r&&!r.private).slice(0,6)
+   if(Array.isArray(data.items)&&!data.message)return data.items.filter(r=>r&&!r.private)
+    .sort((a,b)=>updated(b)-updated(a)).slice(0,6)
   })
-  for(const r of found){
-   if(typeof r.full_name==='string'&&exact.test(r.full_name))repos.set(r.full_name.toLowerCase(),r)
-  }
+  found.forEach(remember)
  }
  const files=[]
  async function workers(items,n,run){
@@ -125,9 +137,9 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
    }
   }))
  }
- repos.set('qist/tvbox',{full_name:'qist/tvbox',default_branch:'HEAD'})
- await workers(['TVBox 配置','视频解析','解析接口'],3,lookup)
- await workers(repos.values(),3,async repo=>{
+ remember({full_name:seed,default_branch:'HEAD'})
+ await workers(['TVBox 配置','视频解析','解析接口',seed],4,lookup)
+ await workers([...repos.values()].sort(newest),3,async repo=>{
   const name=repo.full_name,branch=repo.default_branch
   if(typeof name!=='string'||!exact.test(name)||typeof branch!=='string'||!/^[\w.-]+$/.test(branch)||/^\.+$/.test(branch))return
   const tree=await load(base+'repos/'+name+'/git/trees/'+branch+'?recursive=1',api,t=>{
@@ -135,20 +147,25 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
    if(Array.isArray(data.tree))return data.tree
   })
   info.repos++
-  const limit=name.toLowerCase()==='qist/tvbox'?16:5
-  for(const [rank,file] of githubFiles(tree).slice(0,limit).entries())files.push({name,branch,file,rank})
+  const limit=name.toLowerCase()===seed?16:5
+  for(const [rank,file] of githubFiles(tree).slice(0,limit).entries())files.push({name,branch,file,rank,updated:repo.updated})
  })
- files.sort((a,b)=>a.rank-b.rank)
- await workers(files,4,async({name,branch,file})=>{
+ files.sort((a,b)=>newest(a,b)||a.rank-b.rank)
+ const results=new Map()
+ await workers(files,4,async({name,branch,file,updated})=>{
   const url='https://raw.githubusercontent.com/'+name+'/'+branch+'/'+file.path.split('/').map(encodeURIComponent).join('/')
   const body=await load(url,raw,async t=>await githubBlobMatches(t,file)?t:null)
   if(signal.aborted)return
   info.files++
   for(const item of githubCandidates(body,file.path)){
-   if(!unique(item)){info.duplicates++;continue}
-   if(info.found>=100)break
-   info.found++
-   notify(info,{...item,source:name+' · '+file.path})
+   const key=githubStationKey(item.prefix)
+   if(!unique(item)){
+    info.duplicates++
+    if(!results.has(key)||results.get(key)>=updated)continue
+   }
+   results.set(key,updated)
+   info.found=Math.min(results.size,100)
+   notify(info,{...item,key,updated,source:name+' · '+file.path})
   }
  })
  return info
@@ -156,7 +173,7 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
 function bindGithubSearch(existing,select){
  const hits=$('githubHits'),status=$('githubStatus')
  const auto=$('githubAuto')
- const help='自动搜索会合并多个关键词和仓库的结果，过滤已有站点和重复地址。'
+ const help='按仓库最近推送时间搜索，自动过滤已有站点和重复地址。'
  let active
  function buttons(running){
   auto.textContent=running?'停止搜索':'自动搜索'
@@ -183,15 +200,27 @@ function bindGithubSearch(existing,select){
   const timer=setTimeout(()=>{if(active===controller)stop('搜索超时')},90000)
   buttons(true)
   status.textContent='正在搜索公开仓库…'
+  const displayed=new Map()
   function render(info,item){
    if(signal.aborted)return
    if(item){
+    if(hits.childElementCount===100&&Number(hits.lastChild.dataset.updated)>=item.updated)return
     const row=el('li',null,'flex'),detail=el('div'),play=el('button','试播')
     play.setAttribute('aria-label','试播 '+item.name)
-    detail.append(el('strong',item.name),el('small',item.prefix),el('small',item.source,'source'))
+    const date=item.updated?' · '+new Date(item.updated).toLocaleDateString('zh-CN'):''
+    detail.append(el('strong',item.name),el('small',item.prefix),el('small',item.source+date,'source'))
     play.onclick=()=>{stop();select(item,play)}
     row.append(detail,play)
-    hits.append(row)
+    displayed.get(item.key)?.remove()
+    row.dataset.updated=item.updated
+    row.dataset.key=item.key
+    displayed.set(item.key,row)
+    const next=Array.from(hits.children).find(r=>Number(r.dataset.updated)<item.updated)
+    hits.insertBefore(row,next||null)
+    if(hits.childElementCount>100){
+     displayed.delete(hits.lastChild.dataset.key)
+     hits.lastChild.remove()
+    }
    }
    status.textContent='已读 '+info.repos+' 个仓库、'+info.files+' 份文件 · 候选 '+info.found+' 个 · 已过滤 '+info.duplicates+' 条重复地址'
   }
