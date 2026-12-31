@@ -342,20 +342,17 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
 function githubTrialQueue(run,save){
  const summary=$('githubTrialStatus')
  const state=$('githubTrialState'),progress=$('githubTrialProgress'),counts=$('githubTrialCounts')
- const jobs=new Map(),active=new Map()
- let added=0,searching=false
+ const pending=new Set(),active=new Map()
+ let added=0,done=0,searching=false
  function paint(job,label,state,text){
-  const {button,note,item}=job
-  button.dataset.state=note.dataset.state=state
-  button.textContent=label
-  button.setAttribute('aria-label',label+' · '+item.name)
+  const {badge,note}=job
+  badge.dataset.state=note.dataset.state=state
+  badge.textContent=label
   note.textContent=text
   note.hidden=!text
  }
  function update(){
-  let done=added
-  for(const job of jobs.values())if(job.done)done++
-  const total=jobs.size+added
+  const total=done+pending.size+active.size
   const phase=done<total?'running':searching?'waiting':'complete'
   summary.hidden=!total&&!searching
   if(summary.dataset.state!==phase){
@@ -371,52 +368,41 @@ function githubTrialQueue(run,save){
   searching=value
   update()
  }
- function finish(button,result,saved){
-  jobs.delete(button)
-  const row=button.closest('li')
-  if(!saved){
-   row.remove()
-   update()
-   return
-  }
-  added++
-  const note=row.querySelector('.trial-note')
-  note.hidden=false
-  note.dataset.state='ok'
-  note.textContent=result.title+' · '+result.size
-  const badge=el('span','已添加','trial-added')
-  badge.tabIndex=-1
-  button.replaceWith(badge)
-  update()
-  return badge
- }
  async function start(job){
   const controller=new AbortController()
   const {signal}=controller
   active.set(job,controller)
+  let failure='',saving=false
   try{
    const result=await run(job.item,signal,title=>{
     if(!signal.aborted)paint(job,'试播中','busy',title)
-   })
+   },reason=>{failure=reason})
    if(signal.aborted)return
-   job.result=result
-   if(result.known)return finish(job.button,result,false)
-   if(result.resumeIndex)paint(job,'待复测','error','四平台未检测到媒体，可继续验证')
-   else{
-    job.button.disabled=true
-    paint(job,'保存中','busy',result.title+' · '+result.size)
-    const saved=!result.choice.preset&&await save(result.item,{automatic:true})
-    if(signal.aborted)return
-    finish(job.button,result,saved)
+   if(result.resumeIndex){
+    paint(job,'未通过','error','四个平台均未检测到媒体请求')
+   }else{
+    if(!result.known&&!result.choice.preset){
+     saving=true
+     paint(job,'保存中','busy',result.title+' · '+result.size)
+     const saved=await save(result.item)
+     if(signal.aborted)return
+     if(saved){
+      added++
+      paint(job,'已添加','ok',result.title+' · '+result.size)
+      return
+     }
+    }
+    job.badge.closest('li').remove()
    }
   }catch(e){
    if(!signal.aborted){
-    job.button.disabled=false
-    paint(job,job.result?.size?'保存失败':'未通过','error',trialReason(e))
+    const reason=trialReason(e)
+    const detail=!saving&&failure&&!failure.includes(reason)?' · '+failure:''
+    paint(job,saving?'保存失败':'未通过','error',reason+detail)
    }
   }finally{
    if(!signal.aborted){
-    job.done=true
+    if(job.badge.isConnected)done++
     active.delete(job)
     pump()
    }
@@ -425,56 +411,31 @@ function githubTrialQueue(run,save){
  function pump(){
   const max=validProbeLimit(Number($('probeLimit').value||config.probeLimit))
   const hosts=new Set([...active.keys()].map(j=>j.host))
-  for(const job of jobs.values()){
+  for(const job of pending){
    if(active.size>=max)break
-   if(job.manual||job.done||hosts.has(job.host))continue
+   if(hosts.has(job.host))continue
+   pending.delete(job)
    hosts.add(job.host)
    start(job)
   }
   update()
  }
- function add(item,button,note){
-  const job={item,button,note,host:http(item.prefix).hostname}
-  jobs.set(button,job)
+ function add(item,badge,note){
+  const job={item,badge,note,host:http(item.prefix).hostname}
+  pending.add(job)
   paint(job,'排队中','','')
-  pump()
- }
- function take(button){
-  const job=jobs.get(button)
-  if(!job)return
-  active.get(job)?.abort()
-  active.delete(job)
-  // A manual preview still belongs to this batch. Returning before it ends
-  // must not drop the candidate from the count or strand it outside the queue.
-  job.manual=true
-  pump()
-  return job.result
- }
- function record(button,resumeIndex){
-  const job=jobs.get(button)
-  if(!job)return
-  job.done=true
-  job.result=resumeIndex?{resumeIndex}:null
-  job.note.hidden=true
-  update()
- }
- function release(button){
-  const job=jobs.get(button)
-  if(!job)return
-  job.manual=false
-  if(!job.done)paint(job,'排队中','','')
   pump()
  }
  function clear(){
   for(const controller of active.values())controller.abort()
   active.clear()
-  jobs.clear()
-  added=0
+  pending.clear()
+  done=added=0
   update()
  }
- return {add,take,clear,finish,setSearching,record,release}
+ return {add,clear,setSearching}
 }
-function bindGithubSearch(existing,select,runTrial,save){
+function bindGithubSearch(existing,runTrial,save){
  const hits=$('githubHits'),status=$('githubStatus')
  const auto=$('githubAuto'),more=$('githubMore')
  const help='搜索近三个月有推送的仓库，从 JSON、TXT、MD、JS 和 Python 文件提取含 ? 且以 = 结尾的 HTTPS 地址。'
@@ -491,7 +452,7 @@ function bindGithubSearch(existing,select,runTrial,save){
   active.abort()
   active=null
   buttons(false)
-  status.textContent=note+'，已找到的候选仍可试播。'
+  status.textContent=note+'，已找到的候选会继续后台试播。'
  }
  function clear(){
   stop()
@@ -527,21 +488,19 @@ function bindGithubSearch(existing,select,runTrial,save){
      hits.insertBefore(old,Array.from(hits.children).find(r=>Number(r.dataset.updated)<item.updated)||null)
      return
     }
-    const row=el('li',null,'flex'),detail=el('div'),play=el('button','试播')
-    play.setAttribute('aria-label','试播 '+item.name)
+    const row=el('li',null,'flex'),detail=el('div'),badge=el('span','','trial-badge')
     const date=item.updated?' · '+new Date(item.updated).toLocaleDateString('zh-CN'):''
     detail.append(el('strong',item.name),el('small',item.prefix),el('small',item.source+date,'source'))
     const note=el('small','','trial-note')
     note.hidden=true
     detail.append(note)
-    play.onclick=()=>select(item,play,trials.take(play))
-    row.append(detail,play)
+    row.append(detail,badge)
     row.dataset.updated=item.updated
     row.dataset.key=item.key
     displayed.set(item.key,row)
     const next=Array.from(hits.children).find(r=>Number(r.dataset.updated)<item.updated)
     hits.insertBefore(row,next||null)
-    trials.add(item,play,note)
+    trials.add(item,badge,note)
    }
    status.textContent='本批已读 '+info.repos+' 个仓库、'+info.files+' 份文件 · 新增 '+(displayed.size-previous)+' 个候选 · 过滤 '+info.duplicates+' 条重复地址'
   }
@@ -559,5 +518,5 @@ function bindGithubSearch(existing,select,runTrial,save){
  }
  auto.onclick=()=>start()
  more.onclick=()=>start(true)
- return {stop,clear,finish:trials.finish,record:trials.record,release:trials.release}
+ return {clear}
 }

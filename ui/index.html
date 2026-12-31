@@ -220,18 +220,16 @@
     <section id="trialBox">
      <div class="flex"><strong id="trialTitle">播放验证</strong><button id="retryTrial" disabled>自动验证</button><button id="stopTrial" hidden>停止验证</button></div>
      <small id="analysisLabel" hidden></small>
-     <small id="trialStatus" role="status">每个平台试 3 部影片，任意一部验证通过即停止。也可以先选片。</small>
+     <small id="trialStatus" role="status">后台试播通过后自动添加。也可以先选片。</small>
      <details id="trialFailures" hidden>
       <summary>查看失败原因</summary>
       <ol id="trialReasons"></ol>
      </details>
-     <video id="trialVideo" controls playsinline disablepictureinpicture hidden></video>
-     <button id="resumeTrial" hidden>点击开始试播</button>
     </section>
    </div>
    <div id="toolActions" class="actions" hidden>
     <small id="toolError" role="alert" hidden></small>
-    <button id="chooseFilm" disabled>选片验证</button><button id="submitStation" class="primary" disabled>一键添加</button>
+    <button id="chooseFilm" disabled>选片验证</button>
    </div>
   </dialog>
   <div id="customList"></div>

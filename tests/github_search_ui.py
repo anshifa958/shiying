@@ -1,4 +1,4 @@
-"""Offline search, deduplication, verification handoff and settings persistence."""
+"""Offline search, deduplication, background verification and settings persistence."""
 import json, hashlib, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -50,6 +50,7 @@ with sync_playwright() as w:
   p.click('#openStationTool')
   assert p.is_visible('#githubSearch') and not p.is_visible('#generatorFields')
   back=p.locator('#cancelTool').bounding_box()
+  assert p.inner_text('#cancelTool')=='返回'
   assert back['y']<25 and width-32<back['x']+back['width']<=width
   assert p.is_hidden('#toolActions')
   assert p.inner_text('.tool-modes button:first-child')=='GitHub 搜索'
@@ -58,13 +59,22 @@ with sync_playwright() as w:
   assert p.evaluate("stationTool.offsetWidth===innerWidth&&stationTool.offsetHeight===innerHeight&&!window.searchCalls")
   p.evaluate("data=>Object.assign(window,data)",dict(tree=json.dumps(dict(tree=[entry])),fixture=text))
   assert not p.locator('#githubTrials,#githubTrialLimit').count()
-  # Hold automatic trials while exercising manual takeover and scroll restoration.
+  # Hold workers so both queued and running rows can be inspected.
   p.evaluate("""()=>{
-   const real=runStationTrial
-   runStationTrial=(item,opts)=>opts.background?new Promise((resolve,reject)=>{
-    opts.onFilm('1 / 12 · 腾讯视频 · 漫长的季节')
-    opts.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true})
-   }):real(item,opts)
+   window.gate=new Promise(resolve=>window.release=resolve)
+   window.samples=[]
+   analyzeStation=async (item,film)=>{
+    await gate
+    const host=new URL(item.prefix).hostname
+    if(host==='fixture1.demo.cn')return [{item:{...item,prefix:presets[0]},preset:true}]
+    if(host==='fixture0.demo.cn')samples.push(film.url)
+    else if(host!=='www.8090g.cn')throw Object.assign(Error('拒绝访问'),{stopTrial:true})
+    return [{item:{...item,type:'probe'},label:'测试'}]
+   }
+   verifyStation=async item=>{
+    if(item.prefix.includes('fixture0.'))throw Object.assign(Error('超时'),{probeTimeout:true})
+    return '640 × 360'
+   }
   }""")
   p.click('#githubAuto')
   p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
@@ -80,70 +90,57 @@ with sync_playwright() as w:
   assert '新增 0 个' in p.inner_text('#githubStatus')
   assert p.evaluate("toolBody.scrollWidth<=toolBody.clientWidth")
   if os.getenv('UI_SHOTS'):p.screenshot(path=f'.work/search-{width}.png')
+  assert not p.locator('#githubHits :is(button,a,[tabindex]),#submitStation').count()
+  assert p.locator('#githubHits .trial-badge').count()==31
+  p.locator('#githubHits .trial-badge').nth(23).click()
+  assert p.is_visible('#githubSearch') and p.evaluate('toolBody.scrollTop>0')
+  assert p.locator('#cancelTool').bounding_box()==back
+  p.evaluate('release()')
+  p.wait_for_selector('#githubTrialStatus[data-state=complete]')
+  assert p.evaluate('samples.length===4&&new Set(samples).size===4')
+  assert p.locator('#githubHits li').count()==30 and 'fixture1.demo.cn' not in p.inner_text('#githubHits')
+  assert p.locator('#githubHits .trial-badge[data-state=ok]').count()==1
+  assert p.locator('#githubHits .trial-badge[data-state=error]').count()==29
+  assert p.evaluate('githubTrialProgress.max===30&&githubTrialProgress.value===30')
+  assert '本轮已添加 1' in p.inner_text('#githubTrialCounts')
+  assert '四个平台' in p.inner_text('#githubHits') and '拒绝访问' in p.inner_text('#githubHits')
+  p.locator('#githubHits .trial-badge[data-state=error]').first.click()
+  assert p.is_visible('#githubSearch') and p.evaluate('samples.length===4')
+  p.click('#githubAuto')
+  p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
+  assert p.locator('#githubHits li').count()==29 and '已添加' not in p.inner_text('#githubHits')
+  assert '8090g.cn' not in p.inner_text('#githubHits')
   if width==375:
-   p.evaluate("""window.originalAnalyze=analyzeStation
-   window.originalRequest=request
-   window.samples=[]
-   analyzeStation=async (item,film)=>{samples.push(film.url);return [{item:{...item,type:'probe'},label:'网页播放器'}]}
-   verifyStation=async()=>{throw Object.assign(Error('超时'),{probeTimeout:true})};void 0""")
-   hit=p.locator('#githubHits button').nth(2)
-   hit.click()
-   p.wait_for_selector('#retryTrial:visible')
+   p.click('#generateMode')
+   p.fill('#prefix','https://timeout.demo.cn/?url=')
+   p.evaluate("""()=>{
+    samples.length=0
+    analyzeStation=async (item,film)=>{samples.push(film.url);return [{item,label:'测试'}]}
+    verifyStation=async()=>{throw Object.assign(Error('超时'),{probeTimeout:true})}
+   }""")
+   p.click('#retryTrial')
    assert p.inner_text('#retryTrial')=='继续验证' and p.evaluate('samples.length===4')
    p.click('#retryTrial')
    assert p.evaluate('samples.length===12&&new Set(samples).size===12')
-   assert p.locator('#trialReasons li').count()==12 and p.is_disabled('#submitStation')
-   p.click('#cancelTool')
-   assert hit.inner_text()=='未通过'
-   assert p.evaluate('githubTrialProgress.max===31&&githubTrialProgress.value===1')
-   p.evaluate("""analyzeStation=originalAnalyze
-   request=async()=>{throw Error('HTTP 301 '+join(sources.find(s=>s.kind==='probe').prefix,sample))}
-   verifyStation=async()=> '640 × 360'""")
-   hit.click()
-   p.wait_for_selector('#trialStatus[data-state=ok]')
-   assert p.is_disabled('#submitStation') and not p.input_value('#toolDocument')
-   p.click('#cancelTool')
-   assert p.locator('#githubHits li').count()==30 and '已收录' not in p.inner_text('#githubHits')
-   assert p.evaluate('githubTrialProgress.max===30&&githubTrialProgress.value===0')
-   p.evaluate("""window.denied=0;request=async()=>{denied++;throw Error('HTTP 403')};void 0""")
-   hit.click()
-   p.wait_for_selector('#trialStatus[data-state=error]')
-   assert p.evaluate('denied===1') and '拒绝访问' in p.inner_text('#trialStatus')
-   p.click('#cancelTool')
-   p.evaluate("request=originalRequest;void 0")
-  p.evaluate("analyzeStation=async item=>[{item,label:'fixture'}];verifyStation=async()=> '640 × 360'")
-  for how in ['button','system','escape']:
-   play=p.locator('#githubHits button').nth(23)
-   target=play.locator('..').locator('small').first.inner_text()
-   play.evaluate("b=>b.scrollIntoView({block:'center'})")
-   top=p.evaluate("toolBody.scrollTop")
-   assert top>0
-   assert p.locator('#cancelTool').bounding_box()==back
-   play.click()
-   p.wait_for_selector('#trialStatus[data-state=ok]')
-   assert p.is_hidden('#submitStation') and '已自动添加' in p.inner_text('#trialStatus')
-   assert p.inner_text('#cancelTool')=='返回结果'
-   if how=='button':p.click('#cancelTool')
-   if how=='system':p.evaluate('window.back()')
-   if how=='escape':p.keyboard.press('Escape')
-   p.wait_for_selector('#githubHits li')
-   assert p.evaluate("stationTool.open&&toolDocument.value===''&&searchCalls===10")
-   assert abs(p.evaluate("toolBody.scrollTop")-top)<2
-   badge=p.locator('#githubHits li').filter(has_text=target).locator('.trial-added')
-   assert badge.inner_text()=='已添加' and badge.evaluate("badge=>badge===document.activeElement")
-  assert p.locator('#githubHits .trial-added').count()==3
-  p.click('#githubAuto')
-  p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
-  assert p.locator('#githubHits li').count()==28 and not p.locator('.trial-added').count()
+   assert p.locator('#trialReasons li').count()==12
+   p.evaluate("""()=>{
+    analyzeStation=(item,film,signal)=>new Promise((resolve,reject)=>{
+     signal.addEventListener('abort',()=>{window.manualCancelled=true;reject(Error('cancelled'))},{once:true})
+    })
+   }""")
+   p.click('#retryTrial')
+   p.click('#githubMode')
   p.click('#cancelTool')
+  assert not p.is_visible('#stationTool')
+  if width==375:assert p.evaluate('window.manualCancelled')
   p.click('#cancel')
   p.reload()
-  assert p.evaluate("config.custom.length===4&&config.disabled.length===2")
+  assert p.evaluate("config.custom.length===2&&config.disabled.length===2")
   p.click('#settings')
   p.locator('.station-off .toggle-station').first.click()
   p.click('#save')
   p.reload()
-  assert p.evaluate("config.disabled.length===1&&stationConfig().length===presets.length+3")
+  assert p.evaluate("config.disabled.length===1&&stationConfig().length===presets.length+1")
   if width==375:
    p.evaluate("""()=>{
     window.activeTrials=0
@@ -166,14 +163,13 @@ with sync_playwright() as w:
     p.click('#openStationTool')
     p.click('#githubAuto')
     assert p.evaluate('activeTrials')==limit
-    assert p.locator('#githubHits button[data-state=busy]').count()==limit
+    assert p.locator('#githubHits .trial-badge[data-state=busy]').count()==limit
     assert p.inner_text('#githubTrialState')=='试播进行中'
-    p.locator('#githubHits button[data-state=busy]').first.click()
-    p.click('#cancelTool')
     assert p.evaluate('githubTrialProgress.max===13&&githubTrialProgress.value===0')
-    assert p.locator('#githubHits button[data-state=busy]').count()==limit
-    assert p.locator('#githubHits button',has_text='排队中').count()==13-limit
-    p.click('#cancelTool')
+    assert p.locator('#githubHits .trial-badge',has_text='排队中').count()==13-limit
+    if limit==10:p.click('#cancelTool')
+    if limit==5:p.evaluate('window.back()')
+    if limit==3:p.keyboard.press('Escape')
     p.wait_for_selector('#githubHits li',state='detached')
     assert p.evaluate('activeTrials')==0
    p.click('#cancel')

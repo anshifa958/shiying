@@ -220,7 +220,7 @@ button.history-item:hover strong{color:var(--mint)}
 #filmPicker{position:sticky;top:var(--bar-height,68px);z-index:3;padding:9px 3%;background:#173631;color:#83f4d9;border-bottom:1px solid #28584d;font-size:14px}
 #filmPicker>div,#trialTitle{min-width:0;overflow-wrap:anywhere}
 #filmPicker small{color:#b0d4cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 0}
-#leavePicker,#panel :is(#chooseFilm,#retryTrial,#resumeTrial,#stopTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
+#leavePicker,#panel :is(#chooseFilm,#retryTrial,#stopTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
 #trialBox{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
 #panel :is(#trialStatus,#analysisLabel,#trialFailures){overflow-wrap:anywhere}
 #panel #analysisLabel{color:#9af4dc}
@@ -230,7 +230,6 @@ button.history-item:hover strong{color:var(--mint)}
 #trialReasons li+li{margin-top:4px}
 #panel #trialStatus[data-state=ok]{color:var(--accent)}
 #panel #trialStatus[data-state=error]{color:#ffaaa6}
-#trialVideo{display:block;width:100%;margin:12px auto 0;aspect-ratio:16/9;max-height:56vh;max-height:56dvh;height:auto;object-fit:contain;background:#000;border-radius:9px}
 #panel #cancelTool{margin-left:auto;min-height:38px;padding:8px 18px;font-size:14px}
 #panel #stationTool .actions{gap:6px}
 @media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
@@ -243,10 +242,8 @@ button.history-item:hover strong{color:var(--mint)}
  #stationTool[open]{--edge:max(32px,calc((100vw - 1080px)/2))}
  #toolBody{padding-block:22px}
  #githubHits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
- #panel #githubHits button{min-width:68px;min-height:38px}
 }
 .tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
-#githubHits button{flex:none}
 #panel .github-actions button{margin:0 0 8px;flex:1;min-height:42px}
 .github-trial-info,#githubTrialStatus{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
 .github-trial-info{margin:6px 0}
@@ -263,22 +260,21 @@ button.history-item:hover strong{color:var(--mint)}
 @media(max-width:540px){#githubTrialStatus{width:100%}}
 #panel #githubHits .trial-note[data-state=ok]{color:var(--accent)}
 #panel #githubHits .trial-note{font-size:12px}
-#githubHits .trial-added{flex:none;color:var(--accent);font-weight:600;padding:6px 10px;border-radius:8px;background:#173832}
-#panel #githubHits button[data-state=busy]{background:#25354b;color:#b4d4ff}
+#githubHits .trial-badge{flex:none;color:#aebed3;font-size:13px;font-weight:600}
+#githubHits .trial-badge[data-state=busy]{color:#8dc6ff}
+#githubHits .trial-badge[data-state=ok]{color:var(--accent)}
+#githubHits .trial-badge[data-state=error]{color:#ffb6bb}
 #stationTool .background-trial{position:absolute;inset:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #githubHits{padding:0;list-style:none;margin:8px 0 0}
 #githubHits li{border-top:1px solid var(--rule);padding:12px 0}
 #githubHits div{min-width:0;overflow-wrap:anywhere}
 #githubHits small,#githubStatus{display:block}
 #panel #githubHits .source{color:#8fa4bc;font-size:12px}
-#panel #githubHits button{background:#22423e;color:#86f7d9}
-#panel #githubHits button[data-state=error]{background:#41282f;color:#ffb6bb}
 #panel #githubStatus{overflow-wrap:anywhere}
 @media(max-width:370px){#panel .tool-modes button{font-size:12px}}
 #panel .tool-modes button{background:none;color:#b9c6de;padding-inline:4px}
 #panel .tool-modes [aria-pressed=true]{background:#22423e;color:#86f7d9;font-weight:600}
 #panel #toolError{flex:1 0 100%;color:#ffaaa6;overflow-wrap:anywhere;max-height:16vh;overflow:auto}
-#panel #submitStation{background:#68e7c7;color:#0b2924}
 #panel #cancelTool{background:#283344;color:#d4deee}
 #panel #stationFileName{overflow-wrap:anywhere;min-width:0}
 #panel #prefixHint,#panel #stationError{margin-top:8px}

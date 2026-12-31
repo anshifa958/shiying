@@ -83,7 +83,7 @@ function bindStationSettings(){
  }
  function validate(item,except=null){
   const key=stationKey(item.prefix)
-  // A one-click addition must also be unique against changes still pending in Settings.
+  // An automatic addition must also be unique against changes still pending in Settings.
   const others=draft.filter(c=>c!==except)
   if(!except)others.push(...config.custom)
   if(directPrefix(item.prefix)!==item.prefix||presets.some(p=>stationKey(p)===key)||
@@ -128,18 +128,15 @@ function bindStationSettings(){
  }
  // A successful trial hands its configuration to the writer. Closing the
  // tool cancels unfinished trials, but must not cancel queued writes.
- bindStationTool(validate,(entry,{automatic=false}={})=>write(async()=>{
+ bindStationTool(validate,entry=>write(async()=>{
   const item=parseStationDocument(stationText(entry))
-  if(automatic){
-   if(existing().some(p=>githubStationKey(p)===githubStationKey(item.prefix)))return false
-   item.name=uniqueName(item.name)
-  }
+  if(existing().some(p=>githubStationKey(p)===githubStationKey(item.prefix)))return false
+  item.name=uniqueName(item.name)
   validate(item)
-  await persist({...config,custom:[...config.custom,item]},automatic)
+  await persist({...config,custom:[...config.custom,item]},true)
   draft.push({...item})
   render()
   status.textContent='已添加并保存「'+item.name+'」'
-  if(!automatic)status.scrollIntoView({block:'nearest'})
   return true
  }),existing,uniqueName)
  $('reset').onclick=()=>{

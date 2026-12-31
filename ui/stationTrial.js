@@ -31,7 +31,7 @@ function trialReason(e){
 }
 
 // Manual and queued trials share film order, validation and playback requirements.
-async function runStationTrial(draft,{signal,validate,film,startIndex=0,background=false,known,
+async function runStationTrial(draft,{signal,validate,film,startIndex=0,known,
  report=()=>{},onFilm=()=>{},onChoice=()=>{},onFailure=()=>{}}){
  const films=trialFilms(film)
  let unavailable=0
@@ -68,7 +68,7 @@ async function runStationTrial(draft,{signal,validate,film,startIndex=0,backgrou
      item=parseStationDocument(stationText(choice.item))
      validate(item)
     }
-    size=await verifyStation(item,current,signal,report,background)
+    size=await verifyStation(item,current,signal,report)
    }catch(e){
     if(signal.aborted)throw Error('已取消')
     if(!e.probeTimeout)noMedia=false
@@ -83,11 +83,11 @@ async function runStationTrial(draft,{signal,validate,film,startIndex=0,backgrou
    return {resumeIndex:n+1,remaining:films.length-n-1}
   }
  }
- throw Error(films.length+' 部影片均未通过验证，请查看失败原因。')
+ throw Error(films.length+' 部影片均未通过验证。')
 }
 
 // Only resolve the draft. The normal station list and playback history are never involved.
-async function verifyStation(item,film,signal,report,background=false){
+async function verifyStation(item,film,signal,report){
  const station={...item,kind:customKind(item),index:-1}
  const ctx={...film,signal,cache:new Map()}
  report('正在用「'+item.name+'」解析…')
@@ -107,17 +107,16 @@ async function verifyStation(item,film,signal,report,background=false){
    if(tried.has(stream.href))continue
    tried.add(stream.href)
    report(result.choices.length===1?'正在加载视频…':'正在试播线路 '+(i+1)+' / '+result.choices.length+'…')
-   return await trialPlayback(route.stream,signal,report,background)
+   return await trialPlayback(route.stream,signal,report)
   }catch(e){reason=e}
  }
  throw reason||Error('未获得视频直链')
 }
 
-function trialPlayback(url,signal,report,background=false){
+function trialPlayback(url,signal,report){
  return new Promise((resolve,reject)=>{
   if(signal.aborted)return reject(Error('已取消'))
-  const v=background?document.createElement('video'):$('trialVideo')
-  const resume=background?null:$('resumeTrial')
+  const v=document.createElement('video')
   let engine,frame,first,done=false
   const cancel=()=>end('已取消')
   const timer=setTimeout(()=>end('视频缓冲或试播超时'),25000)
@@ -126,27 +125,16 @@ function trialPlayback(url,signal,report,background=false){
    done=true
    clearTimeout(timer)
    if(frame!=null)v.cancelVideoFrameCallback(frame)
-   v.onerror=v.onended=v.ontimeupdate=v.onseeking=v.onwaiting=v.onpause=v.onplaying=null
-   if(resume){resume.hidden=true;resume.onclick=null}
-   if(reason){
-    cleanup()
-    reject(Error(reason))
-   }else{
-    // Keep playing until the user leaves, changes the draft or starts another trial.
-    const size=v.videoWidth+' × '+v.videoHeight
-    if(background)cleanup()
-    else signal.addEventListener('abort',cleanup,{once:true})
-    resolve(size)
-   }
-   signal.removeEventListener('abort',cancel)
-  }
-  function cleanup(){
+   v.onerror=v.onended=v.ontimeupdate=v.onseeking=v.onwaiting=v.onpause=null
+   const size=v.videoWidth+' × '+v.videoHeight
    engine?.destroy()
    v.pause()
    v.removeAttribute('src')
    v.load()
-   v.hidden=true
-   if(background)v.remove()
+   v.remove()
+   if(reason)reject(Error(reason))
+   else resolve(size)
+   signal.removeEventListener('abort',cancel)
   }
   function progress(time){
    if(done||v.paused||v.seeking||v.readyState<2||!v.videoWidth||!v.videoHeight)return
@@ -165,34 +153,17 @@ function trialPlayback(url,signal,report,background=false){
   }
   function begin(){
    if(done)return
-   if(resume)resume.hidden=true
-   v.play().catch(e=>{
-    if(done)return
-    if(e.name!=='NotAllowedError')return end('视频无法播放')
-    if(!resume)return end('需要手动点击播放')
-    resume.hidden=false
-    report('请点击下方按钮开始试播')
-    resume.scrollIntoView({block:'nearest'})
-   })
+   v.play().catch(()=>end('视频无法自动播放'))
   }
   signal.addEventListener('abort',cancel,{once:true})
-  if(background){
-   v.muted=v.defaultMuted=v.playsInline=true
-   v.volume=0
-   v.disablePictureInPicture=true
-   v.className='background-trial'
-   v.setAttribute('aria-hidden','true')
-   $('stationTool').append(v)
-  }else{
-   resume.onclick=begin
-   v.volume=$('video').volume
-   v.muted=false
-   v.hidden=false
-   v.scrollIntoView({block:'nearest'})
-  }
+  v.muted=v.defaultMuted=v.playsInline=true
+  v.volume=0
+  v.disablePictureInPicture=true
+  v.className='background-trial'
+  v.setAttribute('aria-hidden','true')
+  $('stationTool').append(v)
   v.onerror=()=>end('视频加载或解码失败')
   v.onended=()=>end('视频提前结束')
-  if(resume)v.onplaying=()=>{resume.hidden=true}
   v.onseeking=v.onwaiting=v.onpause=()=>{first=null}
   try{
    if(v.requestVideoFrameCallback)frame=v.requestVideoFrameCallback(tick)
