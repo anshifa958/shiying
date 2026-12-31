@@ -49,7 +49,9 @@ class App : Form {
   if(media!=null)Run("reply("+id+","+json.Serialize(media)+","+(media.Length==0?"'未取得直链'":"''")+")");
  }
  async Task Probe(Command m){
-  var view=new WebView2{Size=new Size(960,540),TabStop=false,Enabled=false};
+  // Match the desktop player viewport used for testing nested players.
+  var size=new Uri(m.url).Host=="yparse.ik9.cc"?new Size(960,540):new Size(1280,720);
+  var view=new WebView2{Size=size,TabStop=false,Enabled=false};
   probes.Add(m.id,view);
   try{
    Controls.Add(view);view.SendToBack();
@@ -58,10 +60,7 @@ class App : Form {
    options.ProfileName="MediaProbe";options.IsInPrivateModeEnabled=true;
    await view.EnsureCoreWebView2Async(env,options);
    if(!probes.ContainsKey(m.id))return;
-   // Keep ik9's 960px desktop layout on high-DPI displays.
-   if(new Uri(m.url).Host=="yparse.ik9.cc"){
-    using(var g=CreateGraphics())view.ZoomFactor=96.0/g.DpiX;
-   }
+   using(var g=CreateGraphics())view.ZoomFactor=96.0/g.DpiX;
    var v=view.CoreWebView2;
    v.IsMuted=true;
    v.Settings.IsWebMessageEnabled=false;
@@ -245,7 +244,7 @@ class App : Form {
   web.Bounds=new Rectangle(0,top,ClientSize.Width,Math.Max(1,ClientSize.Height-top));
  }
  async void Run(string js){try{if(!IsDisposed)await ui.ExecuteScriptAsync(js);}catch(InvalidOperationException){}}
- class Command {public string cmd{get;set;} public string url{get;set;} public string body{get;set;} public int id{get;set;}}
+ class Command {public string cmd{get;set;} public string url{get;set;} public string body{get;set;} public int id{get;set;} public bool inspect{get;set;}}
  readonly Dictionary<int,CancellationTokenSource> requests=new Dictionary<int,CancellationTokenSource>();
  async Task<string> Fetch(Command m,System.Threading.CancellationToken token){
   if(!Valid(m.url))throw new Exception("地址无效");
@@ -274,6 +273,11 @@ class App : Form {
    }
    using(var res=await http.SendAsync(req,token)){
     if(m.cmd=="githubRequest")res.EnsureSuccessStatusCode();
+    int status=(int)res.StatusCode;
+    if(m.inspect&&status>=300&&status<400&&res.Headers.Location!=null){
+     var target=new Uri(u,res.Headers.Location);
+     throw new Exception("HTTP "+status+" "+target.AbsoluteUri);
+    }
     if(u.Host=="v.youku.com"&&u.AbsolutePath=="/video"&&res.Headers.Location!=null)
      return new Uri(u,res.Headers.Location).AbsoluteUri;
     var text=Encoding.UTF8.GetString(await res.Content.ReadAsByteArrayAsync());

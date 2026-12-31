@@ -355,7 +355,7 @@ public class MainActivity extends Activity {
                     workers.submit(()->{
                         if(pending.cancelled)return;
                         String data="",err="";
-                        try{data=fetch(url,m.optString("body"),pending,"githubRequest".equals(cmd));}
+                        try{data=fetch(url,m.optString("body"),pending,"githubRequest".equals(cmd),m.optBoolean("inspect"));}
                         catch(Exception e){err=e.getMessage()==null?"网络请求失败":e.getMessage();}
                         if(!requests.remove(id,pending))return;
                         String js="reply("+id+","+JSONObject.quote(data)+","+JSONObject.quote(err)+")";
@@ -400,7 +400,7 @@ public class MainActivity extends Activity {
             }catch(Exception ignored){}
         }
     }
-    static String fetch(String url,String post,PendingRequest pending,boolean github)throws IOException{
+    static String fetch(String url,String post,PendingRequest pending,boolean github,boolean inspect)throws IOException{
         URL u=new URL(url);
         if(u.getUserInfo()!=null)throw new IOException("地址无效");
         if(!u.getProtocol().equals("https")){
@@ -433,6 +433,8 @@ public class MainActivity extends Activity {
             }
             int status=c.getResponseCode();
             if(github&&(status<200||status>=300))throw new IOException("HTTP "+status);
+            if(inspect&&status>=300&&status<400&&c.getHeaderField("Location")!=null)
+                throw new IOException("HTTP "+status+" "+new URL(u,c.getHeaderField("Location")));
             if(u.getHost().equals("v.youku.com")&&u.getPath().equals("/video")&&c.getHeaderField("Location")!=null)
                 return new URL(u,c.getHeaderField("Location")).toString();
             try(InputStream in=status>=400?c.getErrorStream():c.getInputStream()){

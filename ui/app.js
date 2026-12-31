@@ -25,12 +25,12 @@ function autoAdvance(remote){
  $('next').click()
  return true
 }
-function send(cmd,url='',body='',id=0){
- const message=JSON.stringify({cmd,url,body,id})
+function send(cmd,url='',body='',id=0,inspect=false){
+ const message=JSON.stringify({cmd,url,body,id,...(inspect?{inspect:true}:{})})
  if(window.Native)window.Native.send(message)
  else window.chrome.webview.postMessage(message)
 }
-function request(url,post=null,raw=false,signal,github=false){
+function request(url,post=null,raw=false,signal,github=false,inspect=false){
  return new Promise((resolve,reject)=>{
   if(signal?.aborted)return reject(Error('已取消'))
   const id=++serial
@@ -41,7 +41,7 @@ function request(url,post=null,raw=false,signal,github=false){
   }
   signal?.addEventListener('abort',cancel,{once:true})
   apiCalls.set(id,{resolve,reject,raw,cleanup:()=>signal?.removeEventListener('abort',cancel)})
-  send(github?'githubRequest':'request',url,post?JSON.stringify(post):'',id)
+  send(github?'githubRequest':'request',url,post?JSON.stringify(post):'',id,inspect)
  })
 }
 function readMediaPage(page,signal){

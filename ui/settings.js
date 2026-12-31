@@ -114,16 +114,33 @@ function bindStationSettings(){
  }
  $('discardStation').onclick=()=>{finish();updateEditor();$('openStationTool').focus()}
  doc.oninput=()=>{error.hidden=true}
- // Save only this new file. Cancelling Settings must not undo it or commit other drafts.
- bindStationTool(validate,async item=>{
-  const custom=[...config.custom,item]
-  const next={...config,custom}
-  await persist(next)
-  draft.push(item)
+ // Concurrent trials can finish together. Build each snapshot after the previous
+ // write, without committing unrelated edits in the open settings dialog.
+ let writes=Promise.resolve()
+ function write(task){
+  const result=writes.then(task)
+  writes=result.catch(()=>{})
+  return result
+ }
+ function existing(){
+  const smart=sources.filter(s=>s.kind==='smart').map(s=>new URL('/jx/?url=',s.prefix).href)
+  return [...presets,...smart,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)]
+ }
+ bindStationTool(validate,(entry,signal)=>write(async()=>{
+  if(signal?.aborted)throw Error('已取消')
+  const item=parseStationDocument(stationText(entry))
+  if(signal){
+   if(existing().some(p=>githubStationKey(p)===githubStationKey(item.prefix)))return false
+   item.name=uniqueName(item.name)
+  }
+  validate(item)
+  await persist({...config,custom:[...config.custom,item]},!!signal)
+  draft.push({...item})
   render()
   status.textContent='已添加并保存「'+item.name+'」'
-  status.scrollIntoView({block:'nearest'})
- },()=>[...presets,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)],uniqueName)
+  if(!signal)status.scrollIntoView({block:'nearest'})
+  return true
+ }),existing,uniqueName)
  $('reset').onclick=()=>{
   finish()
   removed.clear()
@@ -138,12 +155,12 @@ function bindStationSettings(){
   const next={disabled:[...disabled],removed:presets.filter(p=>removed.has(p)),
    probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
   panel.inert=true
-  try{await persist(next)}
+  try{await write(()=>persist(next))}
   catch(e){return alert(e.message)}
   finally{panel.inert=false}
   panel.close()
  }
- async function persist(next){
+ async function persist(next,background=false){
   try{await saveStationConfig(next)}
   catch{throw Error('保存失败，请检查站点文件夹权限和可用空间。')}
   const stationsChanged=
@@ -152,7 +169,7 @@ function bindStationSettings(){
    JSON.stringify(next.custom)!==JSON.stringify(config.custom)
   const previous=config
   config=next
-  if(source&&mode==='player'){
+  if(!background&&source&&mode==='player'){
    if(stationsChanged){
     const enabled=new Set(stationConfig().map(s=>s.prefix))
     for(const key of stationCache.keys()){

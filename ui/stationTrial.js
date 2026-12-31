@@ -26,12 +26,76 @@ function trialFilms(selected){
  return result
 }
 
+function trialReason(e){
+ return String(e.message||'无法播放').replace(/https?:\/\/\S+/gi,'[地址]').slice(0,100)
+}
+
+// Manual and queued trials share film order, validation and playback requirements.
+async function runStationTrial(draft,{signal,validate,film,startIndex=0,background=false,known,
+ report=()=>{},onFilm=()=>{},onChoice=()=>{},onFailure=()=>{}}){
+ const films=trialFilms(film)
+ let unavailable=0
+ let stalled=0
+ for(const [n,current] of films.entries()){
+  if(n<startIndex)continue
+  if(signal.aborted)throw Error('已取消')
+  const title=current.platform+' · '+(current.title||'所选影片')
+  onFilm((n+1)+' / '+films.length+' · '+title)
+  report('正在分析解析站响应…')
+  let choices
+  try{
+   choices=await analyzeStation(draft,current,signal)
+   unavailable=0
+  }catch(e){
+   if(signal.aborted)throw Error('已取消')
+   onFailure(title+' · '+trialReason(e))
+   if(e.stopTrial)throw e
+   if(/^(?:超时|发送请求时出错|网络请求失败|HTTP 50[234]|.*(?:SSLHandshake|certificate|handshake failed|timed out|unable to resolve host))/i.test(e.message)){
+    if(++unavailable>=2)throw Error('连续两次无法连接解析站，请稍后重试。')
+   }else unavailable=0
+   continue
+  }
+  let noMedia=true
+  for(const [index,choice] of choices.entries()){
+   if(signal.aborted)throw Error('已取消')
+   if(known?.(choice.item))return {known:true}
+   onChoice('方式 '+(index+1)+' / '+choices.length+' · '+choice.label)
+   let size,item
+   try{
+    if(choice.preset){
+     item=choice.item
+    }else{
+     item=parseStationDocument(stationText(choice.item))
+     validate(item)
+    }
+    size=await verifyStation(item,current,signal,report,background)
+   }catch(e){
+    if(signal.aborted)throw Error('已取消')
+    if(!e.probeTimeout)noMedia=false
+    onFailure(title+' · '+choice.label+' · '+trialReason(e))
+    continue
+   }
+   if(signal.aborted)throw Error('已取消')
+   return {title,item,choice,size}
+  }
+  if(noMedia&&choices.length)stalled++
+  if(n+1===sites.length&&stalled===sites.length&&films.length>sites.length){
+   return {resumeIndex:n+1,remaining:films.length-n-1}
+  }
+ }
+ throw Error(films.length+' 部影片均未通过验证，请查看失败原因。')
+}
+
 // Only resolve the draft. The normal station list and playback history are never involved.
-async function verifyStation(item,film,signal,report){
+async function verifyStation(item,film,signal,report,background=false){
  const station={...item,kind:customKind(item),index:-1}
  const ctx={...film,signal,cache:new Map()}
  report('正在用「'+item.name+'」解析…')
- const result=await resolveTimed(station,ctx,needsBrowser(station)?21500:16000)
+ const browser=needsBrowser(station)
+ const result=await resolveTimed(station,ctx,browser?21500:16000).catch(e=>{
+  if(browser&&e.message==='超时')e.probeTimeout=true
+  throw e
+ })
  const tried=new Set()
  let reason
  for(const [i,line] of result.choices.entries()){
@@ -43,16 +107,17 @@ async function verifyStation(item,film,signal,report){
    if(tried.has(stream.href))continue
    tried.add(stream.href)
    report(result.choices.length===1?'正在加载视频…':'正在试播线路 '+(i+1)+' / '+result.choices.length+'…')
-   return await trialPlayback(route.stream,signal,report)
+   return await trialPlayback(route.stream,signal,report,background)
   }catch(e){reason=e}
  }
  throw reason||Error('未获得视频直链')
 }
 
-function trialPlayback(url,signal,report){
+function trialPlayback(url,signal,report,background=false){
  return new Promise((resolve,reject)=>{
   if(signal.aborted)return reject(Error('已取消'))
-  const v=$('trialVideo'),resume=$('resumeTrial')
+  const v=background?document.createElement('video'):$('trialVideo')
+  const resume=background?null:$('resumeTrial')
   let engine,frame,first,done=false
   const cancel=()=>end('已取消')
   const timer=setTimeout(()=>end('视频缓冲或试播超时'),25000)
@@ -62,15 +127,16 @@ function trialPlayback(url,signal,report){
    clearTimeout(timer)
    if(frame!=null)v.cancelVideoFrameCallback(frame)
    v.onerror=v.onended=v.ontimeupdate=v.onseeking=v.onwaiting=v.onpause=v.onplaying=null
-   resume.hidden=true
-   resume.onclick=null
+   if(resume){resume.hidden=true;resume.onclick=null}
    if(reason){
     cleanup()
     reject(Error(reason))
    }else{
     // Keep playing until the user leaves, changes the draft or starts another trial.
-    signal.addEventListener('abort',cleanup,{once:true})
-    resolve(v.videoWidth+' × '+v.videoHeight)
+    const size=v.videoWidth+' × '+v.videoHeight
+    if(background)cleanup()
+    else signal.addEventListener('abort',cleanup,{once:true})
+    resolve(size)
    }
    signal.removeEventListener('abort',cancel)
   }
@@ -80,6 +146,7 @@ function trialPlayback(url,signal,report){
    v.removeAttribute('src')
    v.load()
    v.hidden=true
+   if(background)v.remove()
   }
   function progress(time){
    if(done||v.paused||v.seeking||v.readyState<2||!v.videoWidth||!v.videoHeight)return
@@ -98,24 +165,34 @@ function trialPlayback(url,signal,report){
   }
   function begin(){
    if(done)return
-   resume.hidden=true
+   if(resume)resume.hidden=true
    v.play().catch(e=>{
     if(done)return
     if(e.name!=='NotAllowedError')return end('视频无法播放')
+    if(!resume)return end('需要手动点击播放')
     resume.hidden=false
     report('请点击下方按钮开始试播')
     resume.scrollIntoView({block:'nearest'})
    })
   }
   signal.addEventListener('abort',cancel,{once:true})
-  resume.onclick=begin
-  v.volume=$('video').volume
-  v.muted=false
-  v.hidden=false
-  v.scrollIntoView({block:'nearest'})
+  if(background){
+   v.muted=v.defaultMuted=v.playsInline=true
+   v.volume=0
+   v.disablePictureInPicture=true
+   v.className='background-trial'
+   v.setAttribute('aria-hidden','true')
+   $('stationTool').append(v)
+  }else{
+   resume.onclick=begin
+   v.volume=$('video').volume
+   v.muted=false
+   v.hidden=false
+   v.scrollIntoView({block:'nearest'})
+  }
   v.onerror=()=>end('视频加载或解码失败')
   v.onended=()=>end('视频提前结束')
-  v.onplaying=()=>{resume.hidden=true}
+  if(resume)v.onplaying=()=>{resume.hidden=true}
   v.onseeking=v.onwaiting=v.onpause=()=>{first=null}
   try{
    if(v.requestVideoFrameCallback)frame=v.requestVideoFrameCallback(tick)

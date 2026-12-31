@@ -247,13 +247,21 @@ button.history-item:hover strong{color:var(--mint)}
 }
 .tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
 #githubHits button{flex:none}
-#panel #githubAuto{margin:0 0 8px;width:100%;min-height:42px}
+#panel .github-actions button{margin:0 0 8px;flex:1;min-height:42px}
+#stationTool .github-trials{justify-content:flex-start;margin:6px 0;gap:8px;flex-wrap:wrap}
+#githubTrialLimit{font-size:12px;color:#aebed3}
+#panel #githubTrialStatus,#panel #githubHits .trial-note[data-state=ok]{color:var(--accent)}
+#panel #githubHits .trial-note{font-size:12px}
+#githubHits .trial-added{flex:none;color:var(--accent);font-weight:600;padding:6px 10px;border-radius:8px;background:#173832}
+#panel #githubHits button[data-state=busy]{background:#25354b;color:#b4d4ff}
+#stationTool .background-trial{position:absolute;inset:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #githubHits{padding:0;list-style:none;margin:8px 0 0}
 #githubHits li{border-top:1px solid var(--rule);padding:12px 0}
 #githubHits div{min-width:0;overflow-wrap:anywhere}
 #githubHits small,#githubStatus{display:block}
 #panel #githubHits .source{color:#8fa4bc;font-size:12px}
 #panel #githubHits button{background:#22423e;color:#86f7d9}
+#panel #githubHits button[data-state=error]{background:#41282f;color:#ffb6bb}
 #panel #githubStatus{overflow-wrap:anywhere}
 @media(max-width:370px){#panel .tool-modes button{font-size:12px}}
 #panel .tool-modes button{background:none;color:#b9c6de;padding-inline:4px}

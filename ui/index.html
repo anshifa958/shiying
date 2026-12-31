@@ -194,7 +194,13 @@
      <button id="generateMode" aria-pressed="false">填写地址</button>
     </div>
     <section id="githubSearch" hidden>
-     <button id="githubAuto" class="primary">自动搜索</button>
+     <div class="flex github-actions">
+      <button id="githubAuto" class="primary">自动搜索</button>
+      <button id="githubMore" hidden>继续搜索</button>
+     </div>
+     <label class="flex github-trials"><input id="githubTrials" type="checkbox" checked>后台自动试播<span id="githubTrialLimit"></span></label>
+     <small>试播通过后自动添加。关闭工具会停止未完成的试播。</small>
+     <small id="githubTrialStatus" hidden></small>
      <small id="githubStatus" role="status"></small>
      <ul id="githubHits"></ul>
     </section>

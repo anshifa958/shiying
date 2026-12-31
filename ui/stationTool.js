@@ -9,8 +9,11 @@ function generateStation({address,name,type,after,body,custom}){
  }
  if(type!=='post'&&!/[{}]/.test(prefix)){
   const url=http(prefix)
-  if(/[?&]url=&/i.test(prefix))prefix=prefix.replace(/([?&]url=)&/i,'$1{url}&')
-  else if(/[?&]url=[^&]+/i.test(prefix))throw Error('请将示例播放地址替换为 {url}。')
+  // A fixed selector may precede a second, empty url. Never reuse a sample URL.
+  const emptyTail=/[?&]url=$/i.test(prefix)
+  if(emptyTail&&[...url.searchParams.values()].some(v=>/^https?:\/\//i.test(v)))throw Error('请将示例播放地址替换为 {url}。')
+  if(!emptyTail&&/[?&]url=&/i.test(prefix))prefix=prefix.replace(/([?&]url=)&/i,'$1{url}&')
+  else if(!emptyTail&&/[?&]url=[^&]+/i.test(prefix))throw Error('请将示例播放地址替换为 {url}。')
   else if(!prefix.endsWith('=')){
    if(!url.search&&url.pathname==='/')prefix=url.origin+'/'
    prefix=url.search?prefix.replace(/&$/,'')+'&url=':prefix.replace(/\?$/,'')+'?url='
@@ -39,7 +42,7 @@ function bindStationTool(validate,add,existing,uniqueName){
  const choose=$('chooseFilm'),retry=$('retryTrial'),status=$('trialStatus')
  const stop=$('stopTrial'),analysis=$('analysisLabel'),failures=$('trialFailures'),reasons=$('trialReasons')
  let busy=false
- let film,trial,verified
+ let film,trial,verified,resumeIndex=0
  function report(message,state=''){
   status.textContent=message
   status.dataset.state=state
@@ -48,6 +51,7 @@ function bindStationTool(validate,add,existing,uniqueName){
   trial?.abort()
   trial=null
   verified=null
+  resumeIndex=0
   analysis.hidden=stop.hidden=failures.hidden=true
   analysis.textContent=''
   reasons.replaceChildren()
@@ -60,70 +64,74 @@ function bindStationTool(validate,add,existing,uniqueName){
   retry.textContent=film?'重新验证':'自动验证'
   $('trialTitle').textContent=film?'试播 · '+(film.title||http(film.url).hostname):'播放验证'
   choose.textContent=film?'换片验证':'选片验证'
-  report('腾讯视频、爱奇艺、优酷、哔哩哔哩各试 3 部，任一通过即停止。可先选片。')
+  report('腾讯视频、爱奇艺、优酷、哔哩哔哩各试最多 3 部，任一通过即停止。可先选片。')
  }
- function reason(e){
-  return String(e.message||'无法播放').replace(/https?:\/\/\S+/gi,'[地址]').slice(0,100)
+ function markResult(message,state){
+  if(returnToResults?.item.prefix!==address.value)return
+  const button=returnToResults.button
+  button.textContent=message
+  button.dataset.state=state
+  button.setAttribute('aria-label',message+' · 重新试播 '+returnToResults.item.name)
  }
  stop.onclick=()=>{
   resetTrial()
   report('已停止验证，可以重试或换片。')
  }
- async function verify(){
+ function showSuccess({title,item,choice,size}){
+  analysis.hidden=false
+  $('trialTitle').textContent=title
+  analysis.textContent=choice.preset?choice.label:'已选用 · '+choice.label
+  if(choice.preset){
+   report('预置站试播通过 · '+size+' · 已收录，无需重复添加。','ok')
+   markResult('已收录','ok')
+   return
+  }
+  verified=stationText(item)
+  doc.value=verified
+  $('documentBox').hidden=false
+  submit.disabled=false
+  report('试播通过 · '+size+(choice.frame?' · 将保存内嵌接口 '+item.prefix:' · 一键添加将立即保存本站。'),'ok')
+  markResult('已通过','ok')
+ }
+ async function verify(startIndex=0){
+  const previous=startIndex?Array.from(reasons.children):[]
   const draft=preview()
   if(!draft)return
+  reasons.append(...previous)
   trial=new AbortController()
   const {signal}=trial
   retry.hidden=true
   stop.hidden=false
   $('trialBox').scrollIntoView({block:'nearest'})
   try{
-   const films=trialFilms(film)
-   for(const [n,current] of films.entries()){
-    if(signal.aborted||!tool.open)return
-    const title=current.platform+' · '+(current.title||'所选影片')
-    $('trialTitle').textContent=(n+1)+' / '+films.length+' · '+title
+   const result=await runStationTrial(draft,{film,startIndex,signal,validate,report,
+    onFilm:title=>{$('trialTitle').textContent=title;analysis.hidden=true},
+    onChoice:label=>{analysis.textContent=label;analysis.hidden=false},
+    onFailure:text=>reasons.append(el('li',text))
+   })
+   if(signal.aborted||!tool.open)return
+   if(result.resumeIndex){
+    resumeIndex=result.resumeIndex
     analysis.hidden=true
-    report('正在分析解析站响应…')
-    let choices
-    try{
-     choices=await analyzeStation(draft,current,signal)
-    }catch(e){
-     if(signal.aborted||!tool.open)return
-     reasons.append(el('li',title+' · '+reason(e)))
-     continue
-    }
-    for(const [index,choice] of choices.entries()){
-     if(signal.aborted||!tool.open)return
-     analysis.textContent='方式 '+(index+1)+' / '+choices.length+' · '+choice.label
-     analysis.hidden=false
-     let size,item
-     try{
-      item=parseStationDocument(stationText(choice.item))
-      validate(item)
-      size=await verifyStation(item,current,signal,report)
-     }catch(e){
-      if(signal.aborted||!tool.open)return
-      reasons.append(el('li',title+' · '+choice.label+' · '+reason(e)))
-      continue
-     }
-     if(signal.aborted||!tool.open)return
-     verified=stationText(item)
-     doc.value=verified
-     $('documentBox').hidden=false
-     $('trialTitle').textContent=title
-     analysis.textContent='已选用 · '+choice.label
-     submit.disabled=false
-     report('试播通过 · '+size+' · 一键添加将立即保存本站。','ok')
-     return
-    }
-   }
-   throw Error(films.length+' 部影片均未通过验证，请查看失败原因。')
+    retry.textContent='继续验证'
+    report('四个平台均未检测到媒体请求。可继续试剩余 '+result.remaining+' 部。','error')
+    markResult('待复测','error')
+   }else if(returnToResults){
+    report('试播通过，正在保存…')
+    const saved=!result.choice.preset&&await add(result.item,signal)
+    if(signal.aborted)return
+    $('trialTitle').textContent=result.title
+    report('试播通过 · '+result.size+(saved?' · 已自动添加':' · 已有相同接口'),'ok')
+    const badge=github.finish(returnToResults.button,result,saved)
+    returnToResults.button=badge||$('githubAuto')
+    choose.disabled=retry.disabled=true
+   }else showSuccess(result)
   }catch(e){
    if(signal.aborted||!tool.open)return
    analysis.hidden=true
    $('trialTitle').textContent='播放验证'
-   report('验证失败 · '+reason(e),'error')
+   report('验证失败 · '+trialReason(e),'error')
+   markResult('未通过','error')
    retry.textContent='重试'
   }finally{
    if(!signal.aborted&&tool.open){
@@ -143,10 +151,17 @@ function bindStationTool(validate,add,existing,uniqueName){
    verify()
   })
  }
- retry.onclick=verify
+ retry.onclick=()=>verify(resumeIndex)
  function showError(message){
   error.textContent=message
   error.hidden=!message
+ }
+ function prepare(prefix,name){
+  const station=generateStation({address:prefix,name,type:'detect',after:'json'})
+  station.name=uniqueName(station.name)
+  const item=parseStationDocument(stationText(station))
+  validate(item)
+  return item
  }
  function preview(){
   showError('')
@@ -154,10 +169,9 @@ function bindStationTool(validate,add,existing,uniqueName){
   choose.disabled=retry.disabled=true
   if(!address.value.trim())return
   try{
-   const station=generateStation({address:address.value,name:'',type:'detect',after:'json'})
-   station.name=uniqueName(station.name)
-   const item=parseStationDocument(stationText(station))
-   validate(item)
+   const hit=returnToResults?.item
+   const name=hit?.prefix===address.value?hit.name:''
+   const item=prepare(address.value,name)
    choose.disabled=retry.disabled=false
    return item
   }catch(e){showError(e.message)}
@@ -165,13 +179,19 @@ function bindStationTool(validate,add,existing,uniqueName){
  address.oninput=preview
  const back=$('cancelTool'),bodyScroll=$('toolBody')
  let returnToResults=null
- const github=bindGithubSearch(existing,(item,button)=>{
-  returnToResults={button,top:bodyScroll.scrollTop}
+ function known(item){
+  const key=githubStationKey(item.prefix)
+  return existing().some(prefix=>githubStationKey(prefix)===key)
+ }
+ const github=bindGithubSearch(existing,(item,button,result)=>{
+  returnToResults={button,item,top:bodyScroll.scrollTop}
   address.value=item.prefix
   film=null
   mode(false)
-  verify()
- })
+  verify(result?.resumeIndex||0)
+ },(item,signal,onFilm)=>runStationTrial(prepare(item.prefix,item.name),{
+  signal,validate,background:true,onFilm,known
+ }),add)
  function mode(searching,focus=false){
   github.stop()
   const previous=returnToResults
@@ -181,16 +201,22 @@ function bindStationTool(validate,add,existing,uniqueName){
   $('githubMode').setAttribute('aria-pressed',String(searching))
   $('githubSearch').hidden=!searching
   $('generatorFields').hidden=searching
-  $('trialBox').hidden=choose.hidden=submit.hidden=searching
+  $('trialBox').hidden=choose.hidden=searching
+  address.readOnly=!!returnToResults
+  submit.hidden=searching||!!returnToResults
   if(searching){resetTrial();showError('')}
   else preview()
   bodyScroll.scrollTop=searching&&previous?previous.top:0
   if(searching&&previous)previous.button.focus({preventScroll:true})
   if(focus)address.focus({preventScroll:true})
  }
- $('generateMode').onclick=()=>{if($('generatorFields').hidden)mode(false,true)}
+ $('generateMode').onclick=()=>{
+  if(returnToResults){returnToResults=null;address.value='';film=null}
+  if($('generatorFields').hidden||address.readOnly)mode(false,true)
+ }
  $('githubMode').onclick=()=>{if($('githubSearch').hidden)mode(true)}
  $('openStationTool').onclick=()=>{
+  github.refreshLimit()
   returnToResults=null
   film=null
   address.value=''

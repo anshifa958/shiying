@@ -6,6 +6,22 @@ function smartMedia(html){
   return u?.protocol==='https:'&&/\.(mp4|m3u8)$/i.test(u.pathname)?u.href:''
  }catch{return ''}
 }
+// Read the current page on every episode. Never persist an expiring src.
+function htmlMedia(html,page){
+ const raw=smartMedia(html)
+ if(raw)return raw
+ for(const [tag] of html.matchAll(/<(?:video|source)\b[^>]{1,16384}>/gi)){
+  const attr=tag.match(/\ssrc\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i)
+  if(!attr)continue
+  const src=(attr[1]||attr[2]||attr[3]).replace(/&amp;/gi,'&').trim()
+  if(!src||/[\s\\{}]/.test(src))continue
+  try{
+   const u=http(new URL(src,page).href)
+   if(u?.protocol==='https:'&&/\.(?:mp4|m3u8|webm|m4v)$/i.test(u.pathname))return u.href
+  }catch{}
+ }
+ return ''
+}
 function resourceEpisodes(text){
  return String(text||'').split('$$$')[0].split('#').map(s=>{
   const at=s.indexOf('$')

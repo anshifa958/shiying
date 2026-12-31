@@ -94,7 +94,9 @@ const resolverPlugins=new Map([
  ['resource',{episodes:true,resolve:resourceSearch}],
  ['smart',{resolve:smartRequest}],
  ['html',{async resolve({page,sendStep}){
-  return {d:readSmartPage(await sendStep('page',page,null,true))}
+  const stream_url=htmlMedia(await sendStep('page',page,null,true),page)
+  if(!stream_url)throw Error('未取得直链')
+  return {d:{stream_url}}
  }}],
  ['probe',{browser:true,async resolve({page,ctx,decode,prepare}){
   if(!official(ctx.url))throw Error('需要官网播放地址')

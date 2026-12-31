@@ -129,6 +129,51 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.click('#cancel')
   p.reload()
   assert p.evaluate("config.custom.length===1&&config.probeLimit===10&&config.custom[0].rule.after.stream==='payload.items.0.play'")
+  p.click('#settings')
+  p.select_option('#probeLimit','3')
+  p.click('#openStationTool')
+  assert '3 路' in p.inner_text('#githubTrialLimit')
+  assert p.is_checked('#githubTrials')
+  p.evaluate("""()=>{
+   window.testRuns=[]
+   searchGithubStations=async (existing,http,signal,notify)=>{
+    const info={repos:1,files:1,duplicates:0,failed:0}
+    for(const [i,host] of ['one','one','two','three','four'].entries()){
+     const prefix='https://'+host+'.demo.cn/'+i+'?v='
+     notify(info,{name:'测试'+i,key:prefix,prefix,updated:1,source:'demo/routes'})
+    }
+    return info
+   }
+   analyzeStation=async item=>{
+    testRuns.push(item.prefix)
+    return [{item:{...item,type:'probe'},label:'测试播放器'}]
+   }
+   resolveTimed=async()=>({stream:'https://media.test/fixture.mp4',choices:[{primary:true}]})
+  }""")
+  p.click('#githubAuto')
+  until("document.querySelectorAll('.background-trial').length===3")
+  assert p.evaluate("new Set(testRuns.map(u=>new URL(u).hostname)).size===3&&testRuns.length===3")
+  assert p.evaluate("[...document.querySelectorAll('.background-trial')].every(v=>v.muted&&v.volume===0)&&trialVideo.hidden")
+  p.uncheck('#githubTrials')
+  until("!document.querySelector('.background-trial')")
+  p.check('#githubTrials')
+  p.locator('#githubHits .trial-added').nth(4).wait_for(timeout=14000)
+  assert p.evaluate("!document.querySelector('.background-trial')&&config.custom.length===6&&testRuns.length===8")
+  assert p.evaluate("new Set(config.custom.map(x=>x.prefix)).size===6&&JSON.parse(localStorage.config).custom.length===6")
+  assert not p.locator('#githubHits button').count()
+  assert '本轮已添加 5' in p.inner_text('#githubTrialStatus')
+  p.evaluate("""window.nextBatch=searchGithubStations
+   searchGithubStations=(e,h,s,notify)=>nextBatch(e,h,s,(info,item)=>{
+    item.prefix=item.key=item.prefix.replace('.demo.cn','.next.cn')
+    notify(info,item)
+   });void 0""")
+  p.click('#githubAuto')
+  until("document.querySelectorAll('.background-trial').length===3")
+  p.click('#cancelTool')
+  until("!document.querySelector('.background-trial')&&!githubHits.childElementCount")
+  p.click('#cancel')
+  p.reload()
+  assert p.evaluate("config.custom.length===6")
   assert not errors,errors
   print(width,'film picker, failure, retry, cancellation, playback and persistence passed')
   p.close()
