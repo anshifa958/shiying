@@ -33,7 +33,8 @@ with sync_playwright() as pw:
   for(const entry of changes.put)files[entry.id]=entry.text
   for(const key of changes.remove)delete files[key]
   localStorage.testFiles=JSON.stringify(files)
-  queueMicrotask(()=>reply(id,'ok',''))
+  if(window.holdWrite)window.finishWrite=()=>reply(id,'ok','')
+  else queueMicrotask(()=>reply(id,'ok',''))
  }}
  """)
  p.goto('https://local.test/index.html')
@@ -88,6 +89,46 @@ with sync_playwright() as pw:
  p.reload()
  assert p.evaluate("config.custom.length===2&&Object.keys(files).length===2&&config.probeLimit===10")
  assert p.evaluate("config.custom.at(-1).name==='newfile.example'")
+ # Stall the first native write so the next verified station is still queued
+ # when Back cancels a live search, an unfinished trial and two waiting jobs.
+ p.click('#settings')
+ p.select_option('#probeLimit','3')
+ p.click('#openStationTool')
+ p.evaluate("""()=>{
+  window.holdWrite=true
+  window.started=window.cancelled=0
+  window.searchCancelled=false
+  searchGithubStations=async (existing,http,signal,notify)=>{
+   const info={repos:1,files:1,duplicates:0,failed:0}
+   for(let i=0;i<5;i++){
+    const prefix='https://auto'+i+'.demo.cn/?url='
+    notify(info,{name:'自动'+i,prefix,key:prefix,updated:1,source:'demo/config'})
+   }
+   await new Promise(done=>signal.addEventListener('abort',()=>{window.searchCancelled=true;done()},{once:true}))
+   return info
+  }
+  analyzeStation=async item=>[{item:{...item,type:'probe'},label:'测试'}]
+  verifyStation=async (item,film,signal)=>{
+   if(++window.started<=2)return '1280 × 720'
+   return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>{
+    window.cancelled++
+    reject(Error('cancelled'))
+   },{once:true}))
+  }
+ }""")
+ p.click('#githubAuto')
+ p.get_by_text('保存中',exact=True).nth(1).wait_for()
+ assert p.evaluate("typeof finishWrite==='function'&&started===3&&ops.length===1")
+ assert p.evaluate("""()=>{
+  $('cancelTool').click()
+  return searchCancelled&&cancelled===1&&started===3&&!stationTool.open&&!githubHits.childElementCount
+ }""")
+ p.click('#cancel')
+ p.evaluate("window.holdWrite=false;finishWrite()")
+ p.wait_for_function("config.custom.length===4")
+ assert p.evaluate("ops.length===2&&started===3&&Object.keys(files).length===4&&config.probeLimit===10")
+ p.reload()
+ assert p.evaluate("config.custom.slice(2).map(s=>s.name).sort().join()==='自动0,自动1'&&config.custom.length===4")
  p.evaluate("localStorage.clear();localStorage.failSave='1'")
  p.reload()
  p.wait_for_function("!$('settings').disabled")

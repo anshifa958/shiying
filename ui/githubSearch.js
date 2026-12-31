@@ -405,7 +405,7 @@ function githubTrialQueue(run,save){
    else{
     job.button.disabled=true
     paint(job,'保存中','busy',result.title+' · '+result.size)
-    const saved=!result.choice.preset&&await save(result.item,signal)
+    const saved=!result.choice.preset&&await save(result.item,{automatic:true})
     if(signal.aborted)return
     finish(job.button,result,saved)
    }

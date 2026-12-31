@@ -119,7 +119,7 @@ function bindStationTool(validate,add,existing,uniqueName){
     markResult('待复测','error')
    }else if(returnToResults){
     report('试播通过，正在保存…')
-    const saved=!result.choice.preset&&await add(result.item,signal)
+    const saved=!result.choice.preset&&await add(result.item,{automatic:true})
     if(signal.aborted)return
     $('trialTitle').textContent=result.title
     report('试播通过 · '+result.size+(saved?' · 已自动添加':' · 已有相同接口'),'ok')
@@ -231,10 +231,16 @@ function bindStationTool(validate,add,existing,uniqueName){
   mode(true)
   tool.showModal()
  }
+ function closeTool(){
+  // Stop producers before close() queues its asynchronous close event.
+  github.clear()
+  trial?.abort()
+  tool.close()
+ }
  function goBack(){
   if(busy)return
   if(returnToResults)mode(true)
-  else tool.close()
+  else closeTool()
  }
  back.onclick=goBack
  tool.oncancel=e=>{e.preventDefault();goBack()}
@@ -257,7 +263,7 @@ function bindStationTool(validate,add,existing,uniqueName){
   busy=tool.inert=true
   try{
    await add(item)
-   tool.close()
+   closeTool()
   }catch(e){showError(e.message)}
   finally{busy=tool.inert=false}
  }

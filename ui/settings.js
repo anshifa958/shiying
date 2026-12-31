@@ -126,19 +126,20 @@ function bindStationSettings(){
   const smart=sources.filter(s=>s.kind==='smart').map(s=>new URL('/jx/?url=',s.prefix).href)
   return [...presets,...smart,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)]
  }
- bindStationTool(validate,(entry,signal)=>write(async()=>{
-  if(signal?.aborted)throw Error('已取消')
+ // A successful trial hands its configuration to the writer. Closing the
+ // tool cancels unfinished trials, but must not cancel queued writes.
+ bindStationTool(validate,(entry,{automatic=false}={})=>write(async()=>{
   const item=parseStationDocument(stationText(entry))
-  if(signal){
+  if(automatic){
    if(existing().some(p=>githubStationKey(p)===githubStationKey(item.prefix)))return false
    item.name=uniqueName(item.name)
   }
   validate(item)
-  await persist({...config,custom:[...config.custom,item]},!!signal)
+  await persist({...config,custom:[...config.custom,item]},automatic)
   draft.push({...item})
   render()
   status.textContent='已添加并保存「'+item.name+'」'
-  if(!signal)status.scrollIntoView({block:'nearest'})
+  if(!automatic)status.scrollIntoView({block:'nearest'})
   return true
  }),existing,uniqueName)
  $('reset').onclick=()=>{
