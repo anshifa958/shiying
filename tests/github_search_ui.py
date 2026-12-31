@@ -49,15 +49,28 @@ with sync_playwright() as w:
   if os.getenv('UI_SHOTS'):p.screenshot(path=f'.work/stations-{width}.png')
   p.click('#openStationTool')
   assert p.is_visible('#githubSearch') and not p.is_visible('#generatorFields')
+  back=p.locator('#cancelTool').bounding_box()
+  assert back['y']<25 and width-32<back['x']+back['width']<=width
+  assert p.is_hidden('#toolActions')
   assert p.inner_text('.tool-modes button:first-child')=='GitHub 搜索'
   assert not p.locator('#importMode').count()
   assert not p.locator('#githubHttp,#githubLines,#githubQuery,#githubGo,#githubExamples').count()
   assert p.evaluate("stationTool.offsetWidth===innerWidth&&stationTool.offsetHeight===innerHeight&&!window.searchCalls")
   p.evaluate("data=>Object.assign(window,data)",dict(tree=json.dumps(dict(tree=[entry])),fixture=text))
-  p.uncheck('#githubTrials')
+  assert not p.locator('#githubTrials,#githubTrialLimit').count()
+  # Hold automatic trials while exercising manual takeover and scroll restoration.
+  p.evaluate("""()=>{
+   const real=runStationTrial
+   runStationTrial=(item,opts)=>opts.background?new Promise((resolve,reject)=>{
+    opts.onFilm('1 / 12 · 腾讯视频 · 漫长的季节')
+    opts.signal.addEventListener('abort',()=>reject(Error('cancelled')),{once:true})
+   }):real(item,opts)
+  }""")
   p.click('#githubAuto')
   p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
   assert p.locator('#githubHits li').count()==31
+  assert p.inner_text('#githubTrialState')=='试播进行中'
+  assert p.evaluate('githubTrialProgress.max===31&&githubTrialProgress.value===0')
   assert '1 个仓库' in p.inner_text('#githubStatus')
   assert 'demo/config' in p.locator('#githubHits .source').first.inner_text()
   assert p.is_visible('#githubMore')
@@ -82,6 +95,7 @@ with sync_playwright() as w:
    assert p.locator('#trialReasons li').count()==12 and p.is_disabled('#submitStation')
    p.click('#cancelTool')
    assert hit.inner_text()=='未通过'
+   assert p.evaluate('githubTrialProgress.max===31&&githubTrialProgress.value===1')
    p.evaluate("""analyzeStation=originalAnalyze
    request=async()=>{throw Error('HTTP 301 '+join(sources.find(s=>s.kind==='probe').prefix,sample))}
    verifyStation=async()=> '640 × 360'""")
@@ -90,6 +104,7 @@ with sync_playwright() as w:
    assert p.is_disabled('#submitStation') and not p.input_value('#toolDocument')
    p.click('#cancelTool')
    assert p.locator('#githubHits li').count()==30 and '已收录' not in p.inner_text('#githubHits')
+   assert p.evaluate('githubTrialProgress.max===30&&githubTrialProgress.value===0')
    p.evaluate("""window.denied=0;request=async()=>{denied++;throw Error('HTTP 403')};void 0""")
    hit.click()
    p.wait_for_selector('#trialStatus[data-state=error]')
@@ -103,6 +118,7 @@ with sync_playwright() as w:
    play.evaluate("b=>b.scrollIntoView({block:'center'})")
    top=p.evaluate("toolBody.scrollTop")
    assert top>0
+   assert p.locator('#cancelTool').bounding_box()==back
    play.click()
    p.wait_for_selector('#trialStatus[data-state=ok]')
    assert p.is_hidden('#submitStation') and '已自动添加' in p.inner_text('#trialStatus')
@@ -148,10 +164,15 @@ with sync_playwright() as w:
    for limit in [10,5,3]:
     p.select_option('#probeLimit',str(limit))
     p.click('#openStationTool')
-    assert f'{limit} 路' in p.inner_text('#githubTrialLimit')
     p.click('#githubAuto')
     assert p.evaluate('activeTrials')==limit
     assert p.locator('#githubHits button[data-state=busy]').count()==limit
+    assert p.inner_text('#githubTrialState')=='试播进行中'
+    p.locator('#githubHits button[data-state=busy]').first.click()
+    p.click('#cancelTool')
+    assert p.evaluate('githubTrialProgress.max===13&&githubTrialProgress.value===0')
+    assert p.locator('#githubHits button[data-state=busy]').count()==limit
+    assert p.locator('#githubHits button',has_text='排队中').count()==13-limit
     p.click('#cancelTool')
     p.wait_for_selector('#githubHits li',state='detached')
     assert p.evaluate('activeTrials')==0

@@ -72,6 +72,7 @@ function bindStationTool(validate,add,existing,uniqueName){
   button.textContent=message
   button.dataset.state=state
   button.setAttribute('aria-label',message+' · 重新试播 '+returnToResults.item.name)
+  github.record(button,resumeIndex)
  }
  stop.onclick=()=>{
   resetTrial()
@@ -195,13 +196,16 @@ function bindStationTool(validate,add,existing,uniqueName){
  function mode(searching,focus=false){
   github.stop()
   const previous=returnToResults
-  if(searching)returnToResults=null
+  if(searching){
+   if(previous)github.release(previous.button)
+   returnToResults=null
+  }
   back.textContent=returnToResults?'返回结果':'返回'
   $('generateMode').setAttribute('aria-pressed',String(!searching))
   $('githubMode').setAttribute('aria-pressed',String(searching))
   $('githubSearch').hidden=!searching
   $('generatorFields').hidden=searching
-  $('trialBox').hidden=choose.hidden=searching
+  $('trialBox').hidden=$('toolActions').hidden=choose.hidden=searching
   address.readOnly=!!returnToResults
   submit.hidden=searching||!!returnToResults
   if(searching){resetTrial();showError('')}
@@ -211,12 +215,16 @@ function bindStationTool(validate,add,existing,uniqueName){
   if(focus)address.focus({preventScroll:true})
  }
  $('generateMode').onclick=()=>{
-  if(returnToResults){returnToResults=null;address.value='';film=null}
+  if(returnToResults){
+   github.release(returnToResults.button)
+   returnToResults=null
+   address.value=''
+   film=null
+  }
   if($('generatorFields').hidden||address.readOnly)mode(false,true)
  }
  $('githubMode').onclick=()=>{if($('githubSearch').hidden)mode(true)}
  $('openStationTool').onclick=()=>{
-  github.refreshLimit()
   returnToResults=null
   film=null
   address.value=''

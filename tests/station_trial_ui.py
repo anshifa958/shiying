@@ -132,8 +132,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.click('#settings')
   p.select_option('#probeLimit','3')
   p.click('#openStationTool')
-  assert '3 路' in p.inner_text('#githubTrialLimit')
-  assert p.is_checked('#githubTrials')
+  assert not p.locator('#githubTrials,#githubTrialLimit').count()
   p.evaluate("""()=>{
    window.testRuns=[]
    searchGithubStations=async (existing,http,signal,notify)=>{
@@ -152,16 +151,17 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   }""")
   p.click('#githubAuto')
   until("document.querySelectorAll('.background-trial').length===3")
+  assert p.inner_text('#githubTrialState')=='试播进行中'
   assert p.evaluate("new Set(testRuns.map(u=>new URL(u).hostname)).size===3&&testRuns.length===3")
   assert p.evaluate("[...document.querySelectorAll('.background-trial')].every(v=>v.muted&&v.volume===0)&&trialVideo.hidden")
-  p.uncheck('#githubTrials')
-  until("!document.querySelector('.background-trial')")
-  p.check('#githubTrials')
+  p.click('#githubAuto')
   p.locator('#githubHits .trial-added').nth(4).wait_for(timeout=14000)
   assert p.evaluate("!document.querySelector('.background-trial')&&config.custom.length===6&&testRuns.length===8")
   assert p.evaluate("new Set(config.custom.map(x=>x.prefix)).size===6&&JSON.parse(localStorage.config).custom.length===6")
   assert not p.locator('#githubHits button').count()
   assert '本轮已添加 5' in p.inner_text('#githubTrialStatus')
+  assert p.inner_text('#githubTrialState')=='试播已完成'
+  assert p.evaluate("githubTrialProgress.value===5&&githubTrialProgress.max===5")
   p.evaluate("""window.nextBatch=searchGithubStations
    searchGithubStations=(e,h,s,notify)=>nextBatch(e,h,s,(info,item)=>{
     item.prefix=item.key=item.prefix.replace('.demo.cn','.next.cn')

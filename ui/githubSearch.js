@@ -340,14 +340,10 @@ async function searchGithubStations(existing,allowHttp,signal,notify,read=reques
 // Each search owns its jobs. Cancelling a job invalidates its callbacks before
 // the next worker can touch the row. Different routes on one host run in turn.
 function githubTrialQueue(run,save){
- const enabled=$('githubTrials'),summary=$('githubTrialStatus')
+ const summary=$('githubTrialStatus')
+ const state=$('githubTrialState'),progress=$('githubTrialProgress'),counts=$('githubTrialCounts')
  const jobs=new Map(),active=new Map()
- function limit(){
-  const value=validProbeLimit(Number($('probeLimit').value||config.probeLimit))
-  $('githubTrialLimit').textContent='跟随线路并发数 · '+value+' 路静音'
-  return value
- }
- let added=0
+ let added=0,searching=false
  function paint(job,label,state,text){
   const {button,note,item}=job
   button.dataset.state=note.dataset.state=state
@@ -360,8 +356,20 @@ function githubTrialQueue(run,save){
   let done=added
   for(const job of jobs.values())if(job.done)done++
   const total=jobs.size+added
-  summary.hidden=!total
-  summary.textContent=(done===total?'试播完成':enabled.checked?'试播中 '+active.size:'已暂停')+' · '+done+'/'+total+' · 本轮已添加 '+added
+  const phase=done<total?'running':searching?'waiting':'complete'
+  summary.hidden=!total&&!searching
+  if(summary.dataset.state!==phase){
+   summary.dataset.state=phase
+   state.textContent={waiting:'等待新候选',running:'试播进行中',complete:'试播已完成'}[phase]
+  }
+  progress.hidden=counts.hidden=!total
+  progress.max=total||1
+  progress.value=done
+  counts.textContent=done+'/'+total+' · 本轮已添加 '+added
+ }
+ function setSearching(value){
+  searching=value
+  update()
  }
  function finish(button,result,saved){
   jobs.delete(button)
@@ -415,33 +423,20 @@ function githubTrialQueue(run,save){
   }
  }
  function pump(){
-  if(enabled.checked){
-   const max=limit()
-   const hosts=new Set([...active.keys()].map(j=>j.host))
-   for(const job of jobs.values()){
-    if(active.size>=max)break
-    if(job.done||hosts.has(job.host))continue
-    hosts.add(job.host)
-    start(job)
-   }
+  const max=validProbeLimit(Number($('probeLimit').value||config.probeLimit))
+  const hosts=new Set([...active.keys()].map(j=>j.host))
+  for(const job of jobs.values()){
+   if(active.size>=max)break
+   if(job.manual||job.done||hosts.has(job.host))continue
+   hosts.add(job.host)
+   start(job)
   }
   update()
- }
- enabled.onchange=()=>{
-  if(!enabled.checked){
-   for(const [job,controller] of active){
-    if(job.result?.size)continue
-    controller.abort()
-    active.delete(job)
-   }
-  }
-  for(const job of jobs.values())if(!job.done&&!active.has(job))paint(job,enabled.checked?'排队中':'试播','','')
-  pump()
  }
  function add(item,button,note){
   const job={item,button,note,host:http(item.prefix).hostname}
   jobs.set(button,job)
-  if(enabled.checked)paint(job,'排队中','','')
+  paint(job,'排队中','','')
   pump()
  }
  function take(button){
@@ -449,10 +444,26 @@ function githubTrialQueue(run,save){
   if(!job)return
   active.get(job)?.abort()
   active.delete(job)
-  jobs.delete(button)
-  if(!job.result?.size)paint(job,'试播','','')
+  // A manual preview still belongs to this batch. Returning before it ends
+  // must not drop the candidate from the count or strand it outside the queue.
+  job.manual=true
   pump()
   return job.result
+ }
+ function record(button,resumeIndex){
+  const job=jobs.get(button)
+  if(!job)return
+  job.done=true
+  job.result=resumeIndex?{resumeIndex}:null
+  job.note.hidden=true
+  update()
+ }
+ function release(button){
+  const job=jobs.get(button)
+  if(!job)return
+  job.manual=false
+  if(!job.done)paint(job,'排队中','','')
+  pump()
  }
  function clear(){
   for(const controller of active.values())controller.abort()
@@ -461,7 +472,7 @@ function githubTrialQueue(run,save){
   added=0
   update()
  }
- return {add,take,clear,finish,limit}
+ return {add,take,clear,finish,setSearching,record,release}
 }
 function bindGithubSearch(existing,select,runTrial,save){
  const hits=$('githubHits'),status=$('githubStatus')
@@ -471,15 +482,16 @@ function bindGithubSearch(existing,select,runTrial,save){
  const trials=githubTrialQueue(runTrial,save)
  let active,session
  function buttons(running){
+  trials.setSearching(running)
   auto.textContent=running?'停止搜索':'自动搜索'
   more.hidden=running||!session||!(session.pages.size||session.pending.length||[...session.repos.values()].some(r=>!r.done))
  }
- function stop(note='已停止搜索'){
+ function stop(note='GitHub 搜索已停止'){
   if(!active)return
   active.abort()
   active=null
   buttons(false)
-  status.textContent=note+'，保留 '+hits.childElementCount+' 个候选。'
+  status.textContent=note+'，已找到的候选仍可试播。'
  }
  function clear(){
   stop()
@@ -547,5 +559,5 @@ function bindGithubSearch(existing,select,runTrial,save){
  }
  auto.onclick=()=>start()
  more.onclick=()=>start(true)
- return {stop,clear,finish:trials.finish,refreshLimit:trials.limit}
+ return {stop,clear,finish:trials.finish,record:trials.record,release:trials.release}
 }

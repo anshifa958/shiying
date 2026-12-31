@@ -187,7 +187,10 @@
    </div>
   </div>
   <dialog id="stationTool" aria-labelledby="toolTitle">
-   <div class="settings-top"><h2 id="toolTitle">解析站工具</h2></div>
+   <div class="settings-top flex">
+    <h2 id="toolTitle">解析站工具</h2>
+    <button id="cancelTool">返回</button>
+   </div>
    <div id="toolBody">
     <div class="tool-modes">
      <button id="githubMode" aria-pressed="true">GitHub 搜索</button>
@@ -198,9 +201,14 @@
       <button id="githubAuto" class="primary">自动搜索</button>
       <button id="githubMore" hidden>继续搜索</button>
      </div>
-     <label class="flex github-trials"><input id="githubTrials" type="checkbox" checked>后台自动试播<span id="githubTrialLimit"></span></label>
-     <small>试播通过后自动添加。关闭工具会停止未完成的试播。</small>
-     <small id="githubTrialStatus" hidden></small>
+     <div class="github-trial-info">
+      <small>搜索后自动静音试播，通过后自动添加。关闭工具会停止试播。</small>
+      <div id="githubTrialStatus" hidden>
+       <span id="githubTrialState" role="status"></span>
+       <progress id="githubTrialProgress" aria-label="已完成试播的候选数"></progress>
+       <span id="githubTrialCounts"></span>
+      </div>
+     </div>
      <small id="githubStatus" role="status"></small>
      <ul id="githubHits"></ul>
     </section>
@@ -221,9 +229,9 @@
      <button id="resumeTrial" hidden>点击开始试播</button>
     </section>
    </div>
-   <div class="actions">
+   <div id="toolActions" class="actions" hidden>
     <small id="toolError" role="alert" hidden></small>
-    <button id="cancelTool">返回</button><button id="chooseFilm" disabled>选片验证</button><button id="submitStation" class="primary" disabled>一键添加</button>
+    <button id="chooseFilm" disabled>选片验证</button><button id="submitStation" class="primary" disabled>一键添加</button>
    </div>
   </dialog>
   <div id="customList"></div>

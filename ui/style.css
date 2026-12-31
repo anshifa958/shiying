@@ -231,12 +231,12 @@ button.history-item:hover strong{color:var(--mint)}
 #panel #trialStatus[data-state=ok]{color:var(--accent)}
 #panel #trialStatus[data-state=error]{color:#ffaaa6}
 #trialVideo{display:block;width:100%;margin:12px auto 0;aspect-ratio:16/9;max-height:56vh;max-height:56dvh;height:auto;object-fit:contain;background:#000;border-radius:9px}
-#panel #cancelTool{margin-right:auto}
+#panel #cancelTool{margin-left:auto;min-height:38px;padding:8px 18px;font-size:14px}
 #panel #stationTool .actions{gap:6px}
 @media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
 #toolTitle{font-size:18px}
 #stationTool[open]{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;overflow:hidden;box-shadow:none}
-#stationTool>.settings-top{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+#stationTool>.settings-top{padding-top:calc(12px + env(safe-area-inset-top,0px));padding-right:calc(18px + env(safe-area-inset-right,0px))}
 #panel #stationTool>.actions{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 #toolBody{flex:1;min-height:0;padding-block:14px}
 @media(min-width:800px){
@@ -248,9 +248,20 @@ button.history-item:hover strong{color:var(--mint)}
 .tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
 #githubHits button{flex:none}
 #panel .github-actions button{margin:0 0 8px;flex:1;min-height:42px}
-#stationTool .github-trials{justify-content:flex-start;margin:6px 0;gap:8px;flex-wrap:wrap}
-#githubTrialLimit{font-size:12px;color:#aebed3}
-#panel #githubTrialStatus,#panel #githubHits .trial-note[data-state=ok]{color:var(--accent)}
+.github-trial-info,#githubTrialStatus{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
+.github-trial-info{margin:6px 0}
+#panel .github-trial-info small{margin:0}
+#githubTrialStatus{--state:#aebed3;gap:5px 9px;font-size:13px;font-variant-numeric:tabular-nums}
+#githubTrialStatus[data-state=running]{--state:#8dc6ff}
+#githubTrialStatus[data-state=complete]{--state:var(--accent)}
+#githubTrialState{display:inline-flex;align-items:center;gap:6px;color:var(--state);font-weight:600;background:#232c3b;padding:3px 9px;border-radius:7px}
+#githubTrialState:before{content:"";width:7px;height:7px;background:currentColor;border-radius:50%}
+#githubTrialProgress{width:100px;flex:1 1 64px;min-width:42px;height:6px;border:0;border-radius:6px;overflow:hidden;accent-color:var(--state)}
+#githubTrialProgress::-webkit-progress-bar{background:#333e50}
+#githubTrialProgress::-webkit-progress-value{background:var(--state)}
+#githubTrialCounts{color:#d4deee;white-space:nowrap}
+@media(max-width:540px){#githubTrialStatus{width:100%}}
+#panel #githubHits .trial-note[data-state=ok]{color:var(--accent)}
 #panel #githubHits .trial-note{font-size:12px}
 #githubHits .trial-added{flex:none;color:var(--accent);font-weight:600;padding:6px 10px;border-radius:8px;background:#173832}
 #panel #githubHits button[data-state=busy]{background:#25354b;color:#b4d4ff}
