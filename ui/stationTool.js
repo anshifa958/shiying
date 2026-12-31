@@ -33,17 +33,12 @@ function generateStation({address,name,type,after,body,custom}){
  return item
 }
 
-function bindStationTool(validate,add,existing){
- const tool=$('stationTool'),address=$('prefix'),type=$('type'),name=$('stationName')
- bindGithubLines(tool)
- const after=$('stationAfter'),body=$('stationBody'),rules=$('stationRule')
+function bindStationTool(validate,add,existing,uniqueName){
+ const tool=$('stationTool'),address=$('prefix')
  const doc=$('toolDocument'),error=$('toolError'),submit=$('submitStation')
- const sampleText=$('ruleSample'),result=$('ruleResult')
- for(const [key,entry] of sharedResponses)after.add(new Option(entry.label,key))
- after.add(new Option('自定义 · 仅本站','custom'))
  const choose=$('chooseFilm'),retry=$('retryTrial'),status=$('trialStatus')
  const stop=$('stopTrial'),analysis=$('analysisLabel'),failures=$('trialFailures'),reasons=$('trialReasons')
- let lastShared,busy=false
+ let busy=false
  let film,trial,verified
  function report(message,state=''){
   status.textContent=message
@@ -77,7 +72,6 @@ function bindStationTool(validate,add,existing){
  async function verify(){
   const draft=preview()
   if(!draft)return
-  const automatic=type.value==='detect'
   trial=new AbortController()
   const {signal}=trial
   retry.hidden=true
@@ -93,7 +87,7 @@ function bindStationTool(validate,add,existing){
     report('正在分析解析站响应…')
     let choices
     try{
-     choices=automatic?await analyzeStation(draft,current,signal):[{item:draft,label:'指定配置'}]
+     choices=await analyzeStation(draft,current,signal)
     }catch(e){
      if(signal.aborted||!tool.open)return
      reasons.append(el('li',title+' · '+reason(e)))
@@ -150,101 +144,73 @@ function bindStationTool(validate,add,existing){
   })
  }
  retry.onclick=verify
- function generate(){
-  return generateStation({address:address.value,name:name.value,type:type.value,
-   body:body.value,after:after.value,custom:rules.value})
- }
  function showError(message){
   error.textContent=message
   error.hidden=!message
  }
  function preview(){
-  result.textContent=''
   showError('')
   resetTrial()
   choose.disabled=retry.disabled=true
   if(!address.value.trim())return
   try{
-   const item=parseStationDocument(stationText(generate()))
+   const station=generateStation({address:address.value,name:'',type:'detect',after:'json'})
+   station.name=uniqueName(station.name)
+   const item=parseStationDocument(stationText(station))
    validate(item)
    choose.disabled=retry.disabled=false
    return item
   }catch(e){showError(e.message)}
  }
- function methodChanged(){
-  $('ruleEditor').hidden=!['json','post'].includes(type.value)
-  $('prefixHint').textContent=type.value==='detect'?'仅填域名或路径时补上 ?url=。选片后依次试播匹配的方式，只保留播通的 JSON。':
-   type.value==='resource'?'填入以 wd= 结尾的检索接口，按片名搜索并获取详情。':
-   type.value==='937'?'使用该站 /api.php 请求影片和线路。':
-   type.value==='smart'?'使用该站 /jx/ 页面读取视频地址。':
-   type.value==='post'?'POST 使用固定的 HTTPS 地址。':
-   type.value==='json'?'默认按 GET 请求读取 JSON。只有域名或路径时自动补上 ?url=，也可使用 {url}、{title}、{episode}。':
-   '填入 HTTPS 解析页，只有域名或路径时自动补上 ?url=。可用 {url} 指定播放地址的位置。'
-  $('bodyEditor').hidden=type.value!=='post'
-  $('customAfter').hidden=after.value!=='custom'
-  preview()
- }
- after.onchange=()=>{
-  if(after.value!=='custom')lastShared=after.value
-  else if(!rules.value)rules.value=JSON.stringify(sharedResponses.get(lastShared).template,null,2)
-  methodChanged()
- }
- type.onchange=methodChanged
- $('generatorFields').oninput=e=>{
-  if(e.target!==sampleText)preview()
-  else result.textContent=''
- }
- $('tryRule').onclick=()=>{
-  try{
-   const item=generate()
-   const rule=item.rule||{version:1,method:'GET',after:'json'}
-   const {url}=ruleRequest(rule,item.prefix,{url:sample,title:'示例',ep:1})
-   const response=responseFor(rule).format==='text'?sampleText.value:JSON.parse(sampleText.value)
-   result.textContent=normalizeResolution(parseRuleResponse(rule,response,url),url,{}).stream
-  }catch(e){result.textContent=e instanceof SyntaxError?'样例不是有效的 JSON':e.message}
- }
- const github=bindGithubSearch(existing,item=>{
+ address.oninput=preview
+ const back=$('cancelTool'),bodyScroll=$('toolBody')
+ let returnToResults=null
+ const github=bindGithubSearch(existing,(item,button)=>{
+  returnToResults={button,top:bodyScroll.scrollTop}
   address.value=item.prefix
-  name.value=''
-  type.value='detect'
-  after.value='json'
   film=null
   mode(false)
   verify()
  })
  function mode(searching,focus=false){
   github.stop()
+  const previous=returnToResults
+  if(searching)returnToResults=null
+  back.textContent=returnToResults?'返回结果':'返回'
   $('generateMode').setAttribute('aria-pressed',String(!searching))
   $('githubMode').setAttribute('aria-pressed',String(searching))
-  $('githubSearch').hidden=$('githubLines').hidden=!searching
-  if(!searching)$('githubLines').open=false
+  $('githubSearch').hidden=!searching
   $('generatorFields').hidden=searching
   $('trialBox').hidden=choose.hidden=submit.hidden=searching
   if(searching){resetTrial();showError('')}
-  else methodChanged()
-  $('toolBody').scrollTop=0
+  else preview()
+  bodyScroll.scrollTop=searching&&previous?previous.top:0
+  if(searching&&previous)previous.button.focus({preventScroll:true})
   if(focus)address.focus({preventScroll:true})
  }
  $('generateMode').onclick=()=>{if($('generatorFields').hidden)mode(false,true)}
  $('githubMode').onclick=()=>{if($('githubSearch').hidden)mode(true)}
  $('openStationTool').onclick=()=>{
+  returnToResults=null
   film=null
-  address.value=name.value=rules.value=sampleText.value=''
-  body.value=JSON.stringify({url:'{url}'},null,2)
-  type.value='detect'
-  after.value=lastShared='json'
-  $('advancedStation').open=$('rulePreview').open=false
+  address.value=''
   mode(true)
   tool.showModal()
  }
- $('cancelTool').onclick=()=>tool.close()
- tool.oncancel=e=>{if(busy)e.preventDefault()}
+ function goBack(){
+  if(busy)return
+  if(returnToResults)mode(true)
+  else tool.close()
+ }
+ back.onclick=goBack
+ tool.oncancel=e=>{e.preventDefault();goBack()}
  tool.onclose=()=>{
   if(tool.open||pickingFilm)return
+  returnToResults=null
   github.clear()
   film=null
   resetTrial()
-  doc.value=address.value=sampleText.value=result.textContent=body.value=rules.value=''
+  doc.value=address.value=''
  }
  submit.onclick=async()=>{
   if(busy)return

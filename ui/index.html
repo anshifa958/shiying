@@ -194,38 +194,13 @@
      <button id="generateMode" aria-pressed="false">填写地址</button>
     </div>
     <section id="githubSearch" hidden>
-     <div class="flex"><input id="githubQuery" type="search" autocomplete="off" maxlength="72" placeholder="输入关键词或用户名/仓库名" aria-label="搜索公开仓库"><button id="githubGo" disabled>搜索</button></div>
      <button id="githubAuto" class="primary">自动搜索</button>
      <small id="githubStatus" role="status"></small>
      <ul id="githubHits"></ul>
     </section>
     <div id="generatorFields">
      <label>解析接口<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
-     <small id="prefixHint">选片后自动分析响应，生成配置并试播。</small>
-     <details id="advancedStation">
-      <summary>站名与解析方式</summary>
-      <div class="editor-fields">
-       <label>站点名称<input id="stationName" maxlength="36" placeholder="默认使用域名" autocomplete="off"></label>
-       <label>解析方式<select id="type"><option value="detect">自动分析</option><option value="json">GET 接口</option><option value="probe">网页播放器</option><option value="post">POST JSON</option><option value="lx">LX 两步解析</option><option value="937">937 多线路</option><option value="smart">智能播放器</option><option value="html">网页直链</option><option value="resource">片名检索</option></select></label>
-      </div>
-      <div id="ruleEditor">
-       <div id="bodyEditor" hidden>
-        <label>请求体（JSON）<textarea id="stationBody" rows="3" spellcheck="false" maxlength="8192"></textarea></label>
-        <small>使用固定接口地址。字段值可以是 {url}、{title}、{episode}。</small>
-       </div>
-       <label>响应后处理<select id="stationAfter"></select></label>
-       <div id="customAfter" hidden>
-        <label>本站规则（JSON）<textarea id="stationRule" spellcheck="false" rows="5" maxlength="8192"></textarea></label>
-        <small>stream 填字段路径或路径数组。transforms 支持 trim、base64、decodeURIComponent。</small>
-       </div>
-       <details id="rulePreview">
-        <summary>用响应样例试算</summary>
-        <label>响应内容<textarea id="ruleSample" rows="3" spellcheck="false" placeholder='{"data":{"url":"https://media.example/video.mp4"}}'></textarea></label>
-        <button type="button" id="tryRule">离线试算</button>
-        <output id="ruleResult" aria-live="polite"></output>
-       </details>
-      </div>
-     </details>
+     <small id="prefixHint">填写 HTTPS 地址后自动匹配解析方式。仅填域名或路径时会补上 ?url=。</small>
     </div>
     <details id="documentBox" hidden><summary>查看已验证的 JSON</summary><textarea id="toolDocument" aria-label="已验证的 JSON" spellcheck="false" rows="7" readonly></textarea></details>
     <section id="trialBox">
@@ -239,12 +214,6 @@
      <video id="trialVideo" controls playsinline disablepictureinpicture hidden></video>
      <button id="resumeTrial" hidden>点击开始试播</button>
     </section>
-    <details id="githubLines" hidden>
-     <summary>GitHub 加速线路 <span id="githubCount"></span></summary>
-     <label class="github-option"><input type="checkbox" id="githubHttp">允许 HTTP 备用线路（仅公开文件，传输未加密）</label>
-     <div class="flex"><small id="githubReport" role="status">仅检测公开示例仓库，不发送站点配置。</small><button type="button" id="githubCheck">检测线路</button></div>
-     <ul id="githubResults"></ul>
-    </details>
    </div>
    <div class="actions">
     <small id="toolError" role="alert" hidden></small>

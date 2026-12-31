@@ -80,13 +80,8 @@ async function githubBlobMatches(text,file){
  const hash=await crypto.subtle.digest('SHA-1',data)
  return [...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('')===file.sha
 }
-async function searchGithubStations(query,existing,allowHttp,signal,notify,read=request){
+async function searchGithubStations(existing,allowHttp,signal,notify,read=request){
  const exact=/^[a-zA-Z0-9][\w-]*\/[a-zA-Z0-9_][\w.-]*$/
- const automatic=query===null
- const word=(query??'').trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'')
- if(!automatic&&!exact.test(word)&&!/^[\w\u4e00-\u9fff .-]{1,72}$/.test(word))
-  throw Error('请输入关键词或公开仓库名，例如 qist/tvbox。')
- if(/github_pat_|gh[pousr]_/i.test(word))throw Error('请勿输入访问令牌。')
  const unique=githubUnique(existing)
  const info={repos:0,files:0,duplicates:0,failed:0,found:0}
  const api=githubLines.filter(l=>l.api),raw=githubLines.filter(l=>!l.plain||allowHttp)
@@ -106,7 +101,7 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
     if(ctrl.signal.aborted)slow.add(line)
    }finally{clearTimeout(timer);signal.removeEventListener('abort',cancel)}
   }
-  throw Error('加速线路未返回有效数据，请稍后重试或检测线路。')
+  throw Error('未能读取公开仓库，请稍后重试。')
  }
  const base='https://api.github.com/'
  const repos=new Map()
@@ -130,11 +125,8 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
    }
   }))
  }
- if(automatic){
-  repos.set('qist/tvbox',{full_name:'qist/tvbox',default_branch:'HEAD'})
-  await workers(['TVBox 配置','视频解析','解析接口'],3,lookup)
- }else if(exact.test(word))repos.set(word,{full_name:word,default_branch:'HEAD'})
- else await lookup(word)
+ repos.set('qist/tvbox',{full_name:'qist/tvbox',default_branch:'HEAD'})
+ await workers(['TVBox 配置','视频解析','解析接口'],3,lookup)
  await workers(repos.values(),3,async repo=>{
   const name=repo.full_name,branch=repo.default_branch
   if(typeof name!=='string'||!exact.test(name)||typeof branch!=='string'||!/^[\w.-]+$/.test(branch)||/^\.+$/.test(branch))return
@@ -143,7 +135,7 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
    if(Array.isArray(data.tree))return data.tree
   })
   info.repos++
-  const limit=exact.test(word)||(automatic&&name.toLowerCase()==='qist/tvbox')?16:5
+  const limit=name.toLowerCase()==='qist/tvbox'?16:5
   for(const [rank,file] of githubFiles(tree).slice(0,limit).entries())files.push({name,branch,file,rank})
  })
  files.sort((a,b)=>a.rank-b.rank)
@@ -162,13 +154,11 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
  return info
 }
 function bindGithubSearch(existing,select){
- const field=$('githubQuery'),go=$('githubGo'),hits=$('githubHits'),status=$('githubStatus')
+ const hits=$('githubHits'),status=$('githubStatus')
  const auto=$('githubAuto')
  const help='自动搜索会合并多个关键词和仓库的结果，过滤已有站点和重复地址。'
  let active
  function buttons(running){
-  go.disabled=!!running||!field.value.trim()
-  field.disabled=!!running
   auto.textContent=running?'停止搜索':'自动搜索'
  }
  function stop(note='已停止搜索'){
@@ -185,32 +175,32 @@ function bindGithubSearch(existing,select){
   status.textContent=help
  }
  clear()
- async function start(automatic){
+ async function start(){
   if(active)return stop()
   clear()
   const controller=active=new AbortController()
   const {signal}=controller
-  const timer=setTimeout(()=>{if(active===controller)stop('搜索超时')},automatic?90000:60000)
+  const timer=setTimeout(()=>{if(active===controller)stop('搜索超时')},90000)
   buttons(true)
-  status.textContent=automatic?'正在自动搜索多个公开仓库…':'正在搜索公开仓库…'
+  status.textContent='正在搜索公开仓库…'
   function render(info,item){
    if(signal.aborted)return
    if(item){
     const row=el('li',null,'flex'),detail=el('div'),play=el('button','试播')
     play.setAttribute('aria-label','试播 '+item.name)
     detail.append(el('strong',item.name),el('small',item.prefix),el('small',item.source,'source'))
-    play.onclick=()=>{stop();select(item)}
+    play.onclick=()=>{stop();select(item,play)}
     row.append(detail,play)
     hits.append(row)
    }
    status.textContent='已读 '+info.repos+' 个仓库、'+info.files+' 份文件 · 候选 '+info.found+' 个 · 已过滤 '+info.duplicates+' 条重复地址'
   }
   try{
-   const info=await searchGithubStations(automatic?null:field.value,existing(),$('githubHttp').checked,signal,render)
+   const info=await searchGithubStations(existing(),localStorage.getItem('githubHttp')!=='false',signal,render)
    if(signal.aborted)return
    render(info)
    if(info.failed)status.textContent+=' · '+info.failed+' 项读取失败'
-   if(!info.found)status.textContent+=info.failed?'。可检测加速线路或更换关键词。':'。没有新的解析站，请换个关键词。'
+   if(!info.found)status.textContent+=info.failed?'。请稍后重试。':'。暂未发现新的解析站。'
    if(info.found===100)status.textContent+='。仅展示前 100 个。'
   }catch(e){if(!signal.aborted)status.textContent=e.message}
   finally{
@@ -218,11 +208,6 @@ function bindGithubSearch(existing,select){
    if(active===controller){active=null;buttons(false)}
   }
  }
- go.onclick=()=>start(false)
- auto.onclick=()=>start(true)
- field.oninput=clear
- field.onkeydown=e=>{
-  if(e.key==='Enter'&&!e.isComposing&&!go.disabled){e.preventDefault();start(false)}
- }
+ auto.onclick=start
  return {stop,clear}
 }

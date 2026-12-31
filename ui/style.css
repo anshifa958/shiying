@@ -216,22 +216,12 @@ button.history-item:hover strong{color:var(--mint)}
 #panel .station-row button,#panel #discardStation{padding-inline:9px;background:none;color:#b9c6de}
 #panel .station-row button:last-child,#panel #stationError{color:#ffaaa6}
 #stationEditor{margin:12px 0 0;padding:15px 15px 8px;border:1px solid #323e4d;background:#191f2a;border-radius:13px}
-.editor-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:13px}
 #stationEditor label,#stationTool label{min-width:0;margin:0;font-size:13px;color:#d4deee}
 #filmPicker{position:sticky;top:var(--bar-height,68px);z-index:3;padding:9px 3%;background:#173631;color:#83f4d9;border-bottom:1px solid #28584d;font-size:14px}
 #filmPicker>div,#trialTitle{min-width:0;overflow-wrap:anywhere}
 #filmPicker small{color:#b0d4cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 0}
 #leavePicker,#panel :is(#chooseFilm,#retryTrial,#resumeTrial,#stopTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
 #trialBox{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
-#githubLines{border-top:1px solid var(--rule);margin-top:14px}
-#githubLines summary{cursor:pointer;padding:12px 0;font-weight:600}
-#githubCount{color:#a5b1c8;font-size:12px;font-weight:400}
-#githubLines .github-option{display:flex;align-items:center;gap:8px;line-height:1.5;margin-bottom:10px}
-#githubCheck{flex:none}
-#githubResults{list-style:none;margin:10px 0 0;padding:0;font-size:13px}
-#githubResults li{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid var(--rule);padding:9px 0}
-#githubResults span{color:#a5b1c8}
-#githubResults .online{color:var(--accent)}
 #panel :is(#trialStatus,#analysisLabel,#trialFailures){overflow-wrap:anywhere}
 #panel #analysisLabel{color:#9af4dc}
 #trialFailures{margin-top:8px;font-size:13px;color:#b9c6de}
@@ -240,16 +230,24 @@ button.history-item:hover strong{color:var(--mint)}
 #trialReasons li+li{margin-top:4px}
 #panel #trialStatus[data-state=ok]{color:var(--accent)}
 #panel #trialStatus[data-state=error]{color:#ffaaa6}
-#trialVideo{margin-top:8px;aspect-ratio:16/9;max-height:30vh;height:auto;border-radius:9px}
+#trialVideo{display:block;width:100%;margin:12px auto 0;aspect-ratio:16/9;max-height:56vh;max-height:56dvh;height:auto;object-fit:contain;background:#000;border-radius:9px}
 #panel #cancelTool{margin-right:auto}
 #panel #stationTool .actions{gap:6px}
 @media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
 #toolTitle{font-size:18px}
-#toolBody{padding-block:14px}
+#stationTool[open]{position:fixed;inset:0;margin:0;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;overflow:hidden;box-shadow:none}
+#stationTool>.settings-top{padding-top:calc(12px + env(safe-area-inset-top,0px))}
+#panel #stationTool>.actions{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+#toolBody{flex:1;min-height:0;padding-block:14px}
+@media(min-width:800px){
+ #stationTool[open]{--edge:max(32px,calc((100vw - 1080px)/2))}
+ #toolBody{padding-block:22px}
+ #githubHits{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:32px}
+ #panel #githubHits button{min-width:68px;min-height:38px}
+}
 .tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
-#panel #githubQuery{margin:0;min-width:0}
-#githubGo,#githubHits button{flex:none}
-#panel #githubAuto{margin:10px 0 6px;width:100%;min-height:38px}
+#githubHits button{flex:none}
+#panel #githubAuto{margin:0 0 8px;width:100%;min-height:42px}
 #githubHits{padding:0;list-style:none;margin:8px 0 0}
 #githubHits li{border-top:1px solid var(--rule);padding:12px 0}
 #githubHits div{min-width:0;overflow-wrap:anywhere}
@@ -260,21 +258,14 @@ button.history-item:hover strong{color:var(--mint)}
 @media(max-width:370px){#panel .tool-modes button{font-size:12px}}
 #panel .tool-modes button{background:none;color:#b9c6de;padding-inline:4px}
 #panel .tool-modes [aria-pressed=true]{background:#22423e;color:#86f7d9;font-weight:600}
-#advancedStation{border-block:1px solid var(--rule);margin:14px 0}
-#advancedStation>summary{padding:12px 0;cursor:pointer;font-weight:600}
-#advancedStation[open]{padding-bottom:14px}
 #panel #toolError{flex:1 0 100%;color:#ffaaa6;overflow-wrap:anywhere;max-height:16vh;overflow:auto}
 #panel #submitStation{background:#68e7c7;color:#0b2924}
-#panel #cancelTool,#panel #tryRule{background:#283344;color:#d4deee}
+#panel #cancelTool{background:#283344;color:#d4deee}
 #panel #stationFileName{overflow-wrap:anywhere;min-width:0}
 #panel #prefixHint,#panel #stationError{margin-top:8px}
-#ruleEditor,#rulePreview,#customAfter{margin-top:12px}
-#bodyEditor{margin-bottom:12px}
 #stationEditor textarea,#stationTool textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;margin:6px 0;padding:10px;border:1px solid #364052;border-radius:9px;background:#202734;color:#ecf1fc;font:13px/1.5 monospace;outline-color:var(--accent)}
 #documentBox summary{cursor:pointer;font-size:13px;color:var(--accent);padding:5px 0}
 #toolDocument:read-only{color:#9af4dc;background:#10151c}
-#rulePreview summary{cursor:pointer;margin-bottom:8px;font-size:14px}
-#ruleResult{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px;color:var(--accent)}
 .editor-tools{flex-wrap:wrap;margin-top:8px;font-size:13px}
 #panel .actions{border-top:1px solid #343b4b;gap:9px;flex-wrap:wrap;background:#161b25}
 #panel .actions button{flex:none;font-size:14px;min-height:38px;padding:8px 18px}
@@ -286,15 +277,12 @@ button.history-item:hover strong{color:var(--mint)}
  .settings-top,#panel .actions{padding-block:10px}
  #panel .check-row{padding-right:4px;gap:15px}
  #stationEditor{padding:12px 10px 7px}
- .editor-fields{grid-template-columns:minmax(0,1fr) 112px;gap:12px 8px}
- #panel .editor-fields :is(input,select){padding-inline:8px;font-size:13px}
  #panel .actions button{padding-inline:13px}
  #panel #save{min-width:68px}
  #panel small{font-size:12px}
 }
 @media(max-width:355px){
  #panel,#stationTool{--edge:12px}
- .editor-fields{grid-template-columns:100%}
  #panel .station-row button{padding-inline:5px}
 }
 @media(max-height:460px){
@@ -621,8 +609,8 @@ p,small{color:#9ca6bd}
  #historyDialog #historyTitle{flex-basis:100%}
 }
 @media(max-height:300px){
- #historyDialog[open],#panel[open],#stationTool[open]{display:block}
- #historyScroll,#settingsBody,#toolBody{overflow:visible}
+ #historyDialog[open],#panel[open]{display:block}
+ #historyScroll,#settingsBody{overflow:visible}
  #historyEmpty{min-height:0}
 }
 #video{touch-action:manipulation}

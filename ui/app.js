@@ -238,7 +238,7 @@ window.visited=url=>{
 window.back=()=>{
  if(watchHistory.back())return
  if($('stationTool').open){
-  if(!$('stationTool').inert)$('stationTool').close()
+  if(!$('stationTool').inert)$('cancelTool').click()
   return
  }
  if($('panel').open)return $('panel').close()

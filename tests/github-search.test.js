@@ -45,14 +45,14 @@ test('11 条加速线路均可使用，文件与 GitHub 目录不匹配时切换
   if(url.includes('/git/trees/'))return JSON.stringify({tree:[file,{...file,path:'second.json'}]})
   return url.startsWith('http://140.238.17.136:9980/')?body:body.replace('demo.cn','evil.cn')
  }
- const info=await api.searchGithubStations('TVBox 配置',[],true,new AbortController().signal,(progress,row)=>{if(row)results.push(row)},read)
- assert.equal(info.duplicates,1)
+ const info=await api.searchGithubStations([],true,new AbortController().signal,(progress,row)=>{if(row)results.push(row)},read)
+ assert.equal(info.duplicates,3)
  assert.equal(results.length,1)
  assert.equal(results[0].prefix,endpoint)
- assert.equal(calls.length,24)
+ assert.equal(calls.length,3+2+4*11)
  assert.ok(calls.every(u=>api.githubLines.some(l=>u.startsWith((l.plain?'http://':'https://')+l.host+'/https://'))))
  calls.length=0
- const off=await api.searchGithubStations('org/app',[],false,new AbortController().signal,()=>{},read)
+ const off=await api.searchGithubStations([],false,new AbortController().signal,()=>{},read)
  assert.equal(off.found,0)
  assert.ok(calls.every(u=>u.startsWith('https://')))
 })
@@ -71,7 +71,7 @@ test('自动搜索合并三个关键词和指定仓库，跨查询只读取同�
   }
   return body
  }
- const info=await api.searchGithubStations(null,[],true,new AbortController().signal,(i,r)=>{if(r)hits.push(r)},read)
+ const info=await api.searchGithubStations([],true,new AbortController().signal,(i,r)=>{if(r)hits.push(r)},read)
  assert.deepEqual(new Set(terms),new Set(['TVBox 配置','视频解析','解析接口']))
  assert.equal(info.failed,1)
  assert.equal(trees.length,2)

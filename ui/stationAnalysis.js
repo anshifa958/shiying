@@ -107,7 +107,7 @@ function inferResponse(item,raw,base){
    candidates.push(mapped(spec,[field,...transforms].join(' · ')))
   }
  }
- if(!candidates.length)throw Error('未识别到视频直链或已知协议，请换片或手动选择解析方式')
+ if(!candidates.length)throw Error('未识别到视频直链或已知协议，请检查解析地址或换片重试')
  return candidates
 }
 

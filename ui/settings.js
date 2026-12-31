@@ -75,6 +75,12 @@ function bindStationSettings(){
   doc.value=''
   editing=null
  }
+ function uniqueName(host){
+  const names=new Set([...sources.map(s=>s.name.split(' ·')[0]),...draft.map(s=>s.name),...config.custom.map(s=>s.name)])
+  let value=host
+  for(let n=2;names.has(value);n++)value=host+' ('+n+')'
+  return value
+ }
  function validate(item,except=null){
   const key=stationKey(item.prefix)
   // A one-click addition must also be unique against changes still pending in Settings.
@@ -117,7 +123,7 @@ function bindStationSettings(){
   render()
   status.textContent='已添加并保存「'+item.name+'」'
   status.scrollIntoView({block:'nearest'})
- },()=>[...presets,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)])
+ },()=>[...presets,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)],uniqueName)
  $('reset').onclick=()=>{
   finish()
   removed.clear()
