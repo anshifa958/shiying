@@ -2,7 +2,7 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
-const code=['core','resolvers','routes','cast'].map(k=>fs.readFileSync(require.resolve('../ui/'+k),'utf8')).join('\n')
+const code=require('./stationFixture')+['core','resolverRules','resolverPost','resolverPlugins','stationFiles','resolvers','routes','cast'].map(k=>fs.readFileSync(require.resolve('../ui/'+k),'utf8')).join('\n')
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 
 function player(){

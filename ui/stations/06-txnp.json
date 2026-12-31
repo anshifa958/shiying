@@ -1,0 +1,9 @@
+{
+  "name": "酥皮解析",
+  "prefix": "https://art.txnp.cn/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

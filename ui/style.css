@@ -228,6 +228,13 @@ button.history-item:hover strong{color:var(--mint)}
 #stationEditor label{min-width:0;margin:0;font-size:13px;color:#d4deee}
 .prefix-field{grid-column:1/-1}
 #panel #prefixHint,#panel #stationError{margin-top:8px}
+#ruleEditor,#rulePreview,#customAfter{margin-top:12px}
+#bodyEditor{margin-bottom:12px}
+#stationEditor textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;margin:6px 0;padding:10px;border:1px solid #364052;border-radius:9px;background:#202734;color:#ecf1fc;font:13px/1.5 monospace;outline-color:var(--mint)}
+#stationTransfer{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
+#stationTransfer summary{cursor:pointer;margin-bottom:6px}
+#rulePreview summary{cursor:pointer;margin-bottom:8px;font-size:14px}
+#ruleResult{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px;color:var(--mint)}
 .editor-tools{flex-wrap:wrap;margin-top:8px;font-size:13px}
 #panel #asDefault{width:18px;height:18px}
 #panel .actions{border-top:1px solid #343b4b;gap:9px;flex-wrap:wrap;background:#161b25}

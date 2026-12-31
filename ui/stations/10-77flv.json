@@ -1,0 +1,9 @@
+{
+  "name": "77FLV",
+  "prefix": "https://jx.77flv.cc/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

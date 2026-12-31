@@ -24,6 +24,8 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
    else:r.abort()
   p.route('**/*',route)
   p.add_init_script("""window.calls=[];window.Native={supportsSystemLevels(){return this.supportsCast()},send(s){calls.push(JSON.parse(s))},supportsCast(){return """+str(touch).lower()+"""}}""")
+  from station_fixture import station_script
+  p.add_init_script(station_script)
   p.goto('https://local.test/index.html')
   def until(condition):
    for _ in range(100):

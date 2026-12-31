@@ -1,0 +1,9 @@
+{
+  "name": "M3U8TV",
+  "prefix": "https://jx.m3u8.tv/jiexi/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "智能播放器",
+  "prefix": "https://jiexi.bot.cd/?url=",
+  "kind": "smart",
+  "before": {},
+  "after": {
+    "page": "smartPage"
+  }
+}

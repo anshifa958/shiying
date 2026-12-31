@@ -1,0 +1,9 @@
+{
+  "name": "臻享视听",
+  "prefix": "https://aibox.eu.org/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

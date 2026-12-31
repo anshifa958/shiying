@@ -141,6 +141,7 @@ function probeMedia(url,signal,metadataOnly){
 function shortError(e){
  const msg=String(e?.message||'失败')
  if(/超时|timeout|timed out|cancelled|canceled|HTTP (408|504|524)\b/i.test(msg))return '超时'
+ if(msg.startsWith('规则'))return msg.slice(0,36)
  return msg.match(/HTTP \d+/)?.[0]||(/不匹配|集数不符/.test(msg)?'集数不符':/未找到|没有该集/.test(msg)?'无匹配':/直链|播放地址/.test(msg)?'无直链':'不可用')
 }
 // Use the same scheduling priority for 1080P and UHD, independent of playback ranking.
@@ -186,62 +187,6 @@ function probePriority(profile,id,name,primary){
  if(known)return 0
  if(hdStation(profile))return primary?3:2
  return primary?1:0
-}
-function stationConfig(){
- const custom=config.custom||[]
- const removed=new Set(config.removed)
- const list=[]
- if(config.prefix&&!removed.has(config.prefix))list.push(custom.find(c=>c.prefix===config.prefix)||{prefix:config.prefix,type:config.type})
- if(config.parallel){
-  for(const prefix of presets)if(prefix!==config.prefix&&!removed.has(prefix))list.push({prefix,type:'auto'})
-  for(const item of custom)if(item.prefix!==config.prefix)list.push(item)
- }
- return list.map(c=>{
-  const index=presets.indexOf(c.prefix)
-  const station=sources[index]
-  return {...c,index,kind:c.type==='json'?'json':station?.[2],name:c.name||station?.[0].split(' ·')[0]||http(c.prefix).hostname}
- })
-}
-function needsBrowser(s){
- return s.kind==='probe'
-}
-async function resolveStation(s,ctx,line,base){
- const {url,title,ep,explicit,cache,signal}=ctx
- const prior=base||cache.get(s.prefix)||{}
- const change=line?{line}:explicit&&prior.selected?.contentId?{episode:ep}:{}
- const task=requestFor(s,url,prior,change)
- // Never reuse the previous episode's URL after a catalogue-only episode change.
- if(explicit&&!line&&(task.lx||needsBrowser(s)||s.kind==='smart'))throw Error('集数不符')
- let d
- if(s.kind==='resource')d=await resourceSearch(title,ep,ctx.retest?null:prior,signal)
- else if(s.kind==='smart')d=await smartRequest(url,signal)
- else if(needsBrowser(s)){
-  if(!official(url))throw Error('需要官网播放地址')
-  d=await readMediaPage(task.url,signal)
- }
- else if(task.lx)d=await lxRequest(task.lx,line,signal)
- else{
-  if(explicit&&!change.episode&&!line&&s.prefix===initial&&title){
-   const byTitle=new URL(task.url)
-   byTitle.searchParams.set('url',title+' 第'+ep+'集')
-   task.url=byTitle.href
-  }
-  d=await request(task.url,null,false,signal)
-  if(signal.aborted)throw Error('已取消')
-  if(s.prefix===initial&&d.status==='choose'&&title&&!line&&!explicit){
-   const query=new URL(task.url)
-   query.searchParams.set('url',title+' 第'+ep+'集')
-   d=await request(query.href,null,false,signal)
-  }
- }
- if(d.error)throw Error(String(d.error))
- if(line&&d.provider&&String(d.provider)!==String(line))throw Error('返回线路不匹配')
- const expected=ctx.knownEpisode?ep:base?.selected_episode
- if(expected!=null&&d.selected_episode!=null&&Number(d.selected_episode)!==Number(expected)&&d.episode_options?.length>1)throw Error('集数不符')
- if(explicit&&!line&&s.kind!=='resource'&&d.selected_episode==null)throw Error('集数不符')
- const stream=media(d,task.url||task.lx)
- if(!stream&&(!d.line_ticket||!d.lines?.length||line))throw Error('无直链')
- return {d,stream}
 }
 function makeSession(ctx){
  const {signal}=ctx
@@ -431,7 +376,7 @@ function makeSession(ctx){
    r.label='检测中';paint(r)
    const start=performance.now()
    try{
-    const result=primary?g.initial:await limited(signal,10000,()=>resolveStation(g.station,{...ctx,signal},line.id,g.initial.d))
+    const result=primary?g.initial:await resolveTimed(g.station,{...ctx,signal},10000,line.id,g.initial.d)
     if(signal.aborted)return
     if(!result.stream)throw Error('无直链')
     r.stream=result.stream;r.result=result.d
@@ -470,16 +415,13 @@ function makeSession(ctx){
   const d=initial.d
   ctx.cache.set(station.prefix,d)
   if(active&&!series.length)controls(data)
-  const lines=d.line_ticket&&Array.isArray(d.lines)?d.lines.filter(l=>l?.id&&l.name):[]
-  const primary=lines.find(l=>String(l.id)===String(d.provider))
-  if(initial.stream&&!primary)addRoute(g,{name:'默认线路',id:d.provider},true)
-  for(const l of lines)addRoute(g,l,!!initial.stream&&l===primary)
+  for(const line of initial.choices)addRoute(g,line,line.primary)
   if(g.routes.length){groups.push(g);groupList.append(node)}
  }
  async function checkStation(s,signal){
   if(signal.aborted)return
   try{
-   const result=await limited(signal,needsBrowser(s)?21500:16000,()=>resolveStation(s,{...ctx,signal,retest}))
+   const result=await resolveTimed(s,{...ctx,signal,retest},needsBrowser(s)?21500:16000)
    if(!signal.aborted)addGroup(s,result)
   }catch(e){
    if(signal.aborted)return

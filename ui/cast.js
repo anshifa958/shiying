@@ -407,21 +407,15 @@ async function resolveCastRoute(ctx,preferred,excluded){
  const {signal}=ctx
  const checks=new Map()
  async function candidates(station){
-  const first=await limited(signal,needsBrowser(station)?21000:12000,()=>resolveStation(station,ctx))
-  const lines=first.d.line_ticket&&Array.isArray(first.d.lines)?first.d.lines.filter(l=>l?.id):[]
-  const primary=String(first.d.provider??'')
-  const choices=lines.map(l=>({id:String(l.id),name:l.name}))
-  if(first.stream&&!choices.some(l=>l.id===primary))choices.unshift({id:primary})
-  for(const line of choices){
-   line.primary=!!first.stream&&line.id===primary
-   line.priority=probePriority(station.profile,line.id,line.name,line.primary)
-  }
+  const first=await resolveTimed(station,ctx,needsBrowser(station)?21000:12000)
+  const choices=first.choices.map(line=>({...line,
+   priority:probePriority(station.profile,line.id,line.name,line.primary)}))
   choices.sort((a,b)=>b.priority-a.priority)
   return {first,choices}
  }
  async function inspect(station,first,line){
   if(signal.aborted)return
-  const {stream,d}=line.primary?first:await limited(signal,8000,()=>resolveStation(station,ctx,line.id,first.d))
+  const {stream,d}=line.primary?first:await resolveTimed(station,ctx,8000,line.id,first.d)
   if(!stream||excluded.has(stream)||signal.aborted)return
   if(!checks.has(stream))checks.set(stream,probeMedia(stream,signal,true).catch(()=>null))
   const meta=await checks.get(stream)

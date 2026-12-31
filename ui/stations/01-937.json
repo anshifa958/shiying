@@ -1,0 +1,11 @@
+{
+  "name": "937 解析",
+  "prefix": "https://jx.937937.online/?url=",
+  "kind": "937",
+  "before": {},
+  "after": {
+    "result": "937Result",
+    "retry": "937Result",
+    "line": "937Result"
+  }
+}

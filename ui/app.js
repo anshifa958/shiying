@@ -4,7 +4,8 @@ if(!window.Native?.supportsSystemLevels?.())bindVolume($('video'),$('level'),$('
 const playerUI=bindPlayer($('screen'),$('video'))
 let series=[],nameHint='',coverHint='',selected=0
 const defaults={prefix:initial,type:'auto',parallel:true}
-let config=loadStations({...defaults,...JSON.parse(localStorage.getItem('config')||'{}')})
+const savedSettings=JSON.parse(localStorage.getItem('config')||'{}')
+let config=startStations(defaults,savedSettings)
 let mode='start', site=0,channel=0,rows=[],feedID=0
 let source='',data={},hls,backURL='',lastURL='',ignored='',savedY=0,waitTimer,toastTimer
 let session,setProbeLimit,stationCache=new Map(),requestedEpisode=null,playerToken=0,lastRoute=null
@@ -283,17 +284,6 @@ function controls(d){
  casting?.episodes(entries,current)
 }
 const sessionId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
-async function lxRequest(page,line,signal){
- const text=await request(page,null,true,signal)
- if(signal.aborted)throw Error('已取消')
- const tag=text.match(/<div\b[^>]*data-player-page=[^>]*>/i)?.[0]||''
- const attr=name=>(tag.match(new RegExp('data-'+name+'="([^"]*)"'))?.[1]||'').replaceAll('&amp;','&')
- if(!attr('player-page')||!attr('video'))throw Error('解析站没有返回播放参数')
- const body={url:attr('video'),code:attr('code'),browser:sessionId,player_page:attr('player-page'),interface:line||'',excluded:[],caller:page}
- const d=await request(new URL('/public.php',page).href,body,false,signal)
- if(!d.success||!d.url)throw Error(d.message||'当前线路不可用')
- return {...d,provider:d.interface_id,lines:Array.isArray(d.interfaces)?d.interfaces.filter(x=>x.id&&x.name):[],line_ticket:true}
-}
 async function resolveVideo(change={}){
  playerUI.closeMenu()
  if(change.keepCast)casting?.switching()
@@ -338,6 +328,10 @@ window.cacheCleared=ok=>{
  $('cacheStatus').textContent=ok?'已清理网页缓存':'清理失败，请稍后重试'
 }
 bindStationSettings()
+if(fileBacked&&!savedSettings.stationIds){
+ $('settings').disabled=true
+ saveStationConfig(config).catch(()=>toast('自定义站迁移失败，已保留旧设置')).finally(()=>{$('settings').disabled=false})
+}
 $('home').onclick=()=>{home();if(term)returnToFeed()}
 $('back').onclick=()=>window.back()
 $('reload').onclick=()=>load()

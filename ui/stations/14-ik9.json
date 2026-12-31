@@ -1,0 +1,9 @@
+{
+  "name": "ik9",
+  "prefix": "https://yparse.ik9.cc/index.php?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

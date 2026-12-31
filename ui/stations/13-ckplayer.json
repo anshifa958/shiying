@@ -1,0 +1,9 @@
+{
+  "name": "ckplayer",
+  "prefix": "https://www.ckplayer.vip/jiexi/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

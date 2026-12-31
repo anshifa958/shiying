@@ -34,6 +34,8 @@ async def main():
      }}""")
     cdp=await page.context.new_cdp_session(page)
    else:await page.add_init_script("window.Native={send(){}}")
+   from station_fixture import station_script
+   await page.add_init_script(station_script)
    await page.goto("https://local.test/index.html")
    await page.evaluate("""async file=>{
     const u=URL.createObjectURL(new Blob([Uint8Array.from(atob(file),c=>c.charCodeAt(0))],{type:'video/mp4'}))

@@ -2,7 +2,7 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
-const code=['core','resolvers','routes'].map(file=>fs.readFileSync(require.resolve('../ui/'+file),'utf8')).join('\n')
+const code=require('./stationFixture')+['core','resolverRules','resolverPost','resolverPlugins','stationFiles','resolvers','routes'].map(file=>fs.readFileSync(require.resolve('../ui/'+file),'utf8')).join('\n')
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 function session(config,options={}){
  const controller=new AbortController()
@@ -18,9 +18,9 @@ function session(config,options={}){
  const $=key=>{if(!nodes.has(key))nodes.set(key,el());return nodes.get(key)}
  const context=vm.createContext({config,el,$,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,performance,
   request:url=>new Promise(resolve=>calls.push({url,resolve})),
-  lxRequest:url=>context.request(url),readMediaPage:url=>context.request(url),series:[],selected:0,nameHint:'示例',data:{},controls(){},
+  readMediaPage:url=>context.request(url),series:[],selected:0,nameHint:'示例',data:{},controls(){},
   play(url,resume,fail){plays.push(url);errors.push(fail);resumes.push(resume)},clearPlayer(){},fail(message){failures.push(message)},probe:(url,signal)=>new Promise((resolve,reject)=>probes.push({url,signal,resolve,reject}))})
- const api=vm.runInContext(code+'\nfirstFrame=probe;({makeSession,presets,initial,sample})',context)
+ const api=vm.runInContext(code+'\nlxRequest=async({page})=>({d:await request(page)});firstFrame=probe;({makeSession,presets,initial,sample})',context)
  config.prefix??=api.initial
  const setLimit=api.makeSession({signal:controller.signal,url:api.sample,title:'示例',ep:1,cache:new Map(),...options})
  return {calls,probes,plays,errors,resumes,failures,$,setLimit,abort:()=>controller.abort(),presets:api.presets}

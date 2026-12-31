@@ -40,6 +40,8 @@ async def main():
    async def click(s):
     if touch:await p.locator(s).tap()
     else:await p.locator(s).click()
+   from station_fixture import station_script
+   await p.add_init_script(station_script)
    await p.goto('https://local.test/index.html')
    await setup()
    await p.evaluate("start(urls[0])")

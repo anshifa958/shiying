@@ -2,7 +2,7 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const vm=require('node:vm')
 const fs=require('node:fs')
-const code=['core','resolvers','routes'].map(name=>fs.readFileSync(require.resolve('../ui/'+name),'utf8')).join('\n')
+const code=require('./stationFixture')+['core','resolverRules','resolverPost','resolverPlugins','stationFiles','resolvers','routes'].map(name=>fs.readFileSync(require.resolve('../ui/'+name),'utf8')).join('\n')
 function load(mocks={}){
  return vm.runInNewContext(code+'\n;({stationConfig,resolveStation,smartMedia,isHls,directPrefix,presets,sample})',
   {URL,URLSearchParams,atob,config:{parallel:true,prefix:"https://jx.937937.online/?url="},Hls:{isSupported:()=>true},...mocks})

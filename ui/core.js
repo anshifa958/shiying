@@ -35,32 +35,14 @@ function official(str){
 function join(prefix,url){
  return prefix.includes('{url}')?prefix.replace('{url}',encodeURIComponent(url)):prefix+url
 }
-function requestFor(config,source,data={},change={}){
- const page=join(config.prefix,source)
- const u=http(page)
- if(!u)throw Error('解析站地址无效')
- if(config.type==='json') return {url:page}
- if(['jx1.lxyy.club','jx.lxyy.club'].includes(u.host)&&u.pathname==='/index.php')return {lx:page}
- if(u.origin!=='https://jx.937937.online'||u.pathname!=='/')return {url:page}
- const api=u.origin+'/api.php?'
- const q=new URLSearchParams({action:'resolve',url:source})
- if(change.line){
-  if(!data.line_ticket)throw Error('线路信息已过期，请重试')
-  return {url:api+new URLSearchParams({action:'line',ticket:data.line_ticket,provider:change.line})}
- }
- if(change.episode!=null){
-  if(!data.selected?.contentId)throw Error('未返回影片 ID，请切换解析站')
-  q.set('content_id',data.selected.contentId)
-  q.set('episode',change.episode)
- }
- return {url:api+q}
-}
 function media(d,base){
  for(const s of [d.stream_url,d.url,d.play_url,d.playUrl,d.data?.url,d.data?.stream_url,d.data]){
   if(typeof s!=='string'||!s.trim()||! /^(https?:\/\/|\/)/i.test(s))continue
-  const u=http(new URL(s,base).href)
-  if(u)return u.href
+  try{
+   const u=http(new URL(s,base).href)
+   if(u)return u.href
+  }catch{ /* Try the next field when this URL is malformed. */ }
  }
  return ''
 }
-if(typeof module!=='undefined')module.exports={official,join,requestFor,media,sample,initial}
+if(typeof module!=='undefined')module.exports={official,join,media,sample,initial}

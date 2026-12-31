@@ -52,6 +52,8 @@ def check(browser, width, height, skip_first=False):
       const m=JSON.parse(s)
       if(m.cmd==='ykLoad'||m.cmd==='ykRead')outbox.push(m)
     }}""")
+    from station_fixture import station_script
+    app.add_init_script(station_script)
     app.goto('https://local.test/index.html')
     app.locator('#platforms button').nth(2).click()
     for target in (30,60,64):

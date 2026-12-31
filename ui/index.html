@@ -180,15 +180,39 @@
    <h3 id="customTitle">自定义解析站<span id="stationCount"></span></h3>
    <button id="addStation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="addText">添加</span></button>
   </div>
-  <small id="stationHint">可添加多个返回视频直链的 JSON 接口</small>
+  <small id="stationFilesWarning" role="alert" hidden></small>
+  <small id="stationHint">可添加 JSON 直链接口，或自定义请求和响应处理规则</small>
   <div id="stationEditor" hidden>
    <div class="editor-fields">
     <label>站点名称<input id="stationName" maxlength="36" placeholder="留空使用域名" autocomplete="off"></label>
-    <label>接口类型<select id="type"><option value="json">JSON 直链</option><option value="auto">自动识别</option></select></label>
+    <label>请求方式<select id="type"><option value="json">GET</option><option value="post">POST JSON</option><option value="auto">旧版自动识别</option></select></label>
     <label class="prefix-field">接口地址<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
    </div>
-   <small id="prefixHint">使用 HTTPS 地址。默认在末尾追加播放页链接，需要编码时用 <code>{url}</code> 占位。</small>
+   <small id="prefixHint">使用 HTTPS 地址。GET 支持 {url}、{title}、{episode}，没有占位符时在末尾追加播放页链接。</small>
+   <div id="ruleEditor" hidden>
+    <div id="bodyEditor" hidden>
+     <label>本站请求体（JSON）<textarea id="stationBody" rows="3" spellcheck="false" maxlength="8192"></textarea></label>
+     <small>POST 使用固定接口地址。可将 {url}、{title}、{episode} 作为字段值。</small>
+    </div>
+    <label>响应后处理<select id="stationAfter"></select></label>
+    <div id="customAfter" hidden>
+     <label>本站规则（JSON）<textarea id="stationRule" spellcheck="false" rows="6" maxlength="8192"></textarea></label>
+     <small>只影响本站。stream 填字段路径或候选路径数组。transforms 可依次使用 trim、base64、decodeURIComponent。</small>
+    </div>
+    <details id="rulePreview">
+     <summary>用响应样例试算</summary>
+     <label>响应内容（仅本次试算）<textarea id="ruleSample" rows="3" spellcheck="false" placeholder='{"data":{"url":"https://media.example/video.mp4"}}'></textarea></label>
+     <button type="button" id="tryRule">离线试算</button>
+     <output id="ruleResult" aria-live="polite"></output>
+    </details>
+   </div>
    <small id="stationError" role="alert" hidden></small>
+   <details id="stationTransfer">
+    <summary>导入或导出本站 JSON</summary>
+    <small id="stationFileName"></small>
+    <textarea id="stationDocument" spellcheck="false" rows="6" maxlength="65536" aria-label="单站 JSON" placeholder="粘贴一个自定义站的配置，或生成当前站的配置后复制"></textarea>
+    <div class="flex"><button type="button" id="readStation">填入表单</button><button type="button" id="writeStation">生成并选中</button></div>
+   </details>
    <div class="flex editor-tools">
     <div><input type="checkbox" id="asDefault" aria-labelledby="defaultText"><span id="defaultText">设为默认站</span></div>
     <button id="discardStation">取消编辑</button>
@@ -207,5 +231,5 @@
 </div>
 </dialog>
 <div id="toast" hidden></div>
-<script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
+<script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolverRules.js"></script><script src="resolverPost.js"></script><script src="resolverPlugins.js"></script><script src="stationFiles.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
 </body></html>

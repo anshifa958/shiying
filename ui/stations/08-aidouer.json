@@ -1,0 +1,9 @@
+{
+  "name": "爱豆解析",
+  "prefix": "https://jx.aidouer.net/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}

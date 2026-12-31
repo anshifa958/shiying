@@ -1,8 +1,49 @@
 function bindStationSettings(){
+ if(stationWarnings.length){
+  $('stationFilesWarning').hidden=false
+  $('stationFilesWarning').textContent='已忽略无效配置文件 '+stationWarnings.join('、')
+ }
  const panel=$('panel'),select=$('presets'),editor=$('stationEditor')
  const name=$('stationName'),prefix=$('prefix'),type=$('type'),error=$('stationError')
  const asDefault=$('asDefault'),add=$('addStation')
  const limit=$('probeLimit')
+ const rules=$('stationRule'),sampleText=$('ruleSample'),result=$('ruleResult')
+ const after=$('stationAfter'),body=$('stationBody')
+ for(const [key,entry] of sharedResponses)after.add(new Option(entry.label,key))
+ after.add(new Option('自定义 · 仅本站','custom'))
+ let lastShared
+ function updateRuleEditor(){
+  $('ruleEditor').hidden=type.value==='auto'
+  $('prefixHint').hidden=type.value==='post'
+  $('bodyEditor').hidden=type.value!=='post'
+  $('customAfter').hidden=after.value!=='custom'
+  result.textContent=''
+ }
+ type.onchange=updateRuleEditor
+ after.onchange=()=>{
+  if(after.value!=='custom')lastShared=after.value
+  else if(!rules.value)rules.value=JSON.stringify(sharedResponses.get(lastShared).template,null,2)
+  updateRuleEditor()
+ }
+ function readRule(){
+  function parse(input,label){
+   try{return JSON.parse(input.value)}catch{throw Error('规则中的'+label+'不是有效的 JSON')}
+  }
+  const rule={version:1,method:type.value==='post'?'POST':'GET'}
+  if(rule.method==='POST')rule.body=parse(body,'请求体')
+  rule.after=after.value==='custom'?parse(rules,'后处理'):after.value
+  if(after.value==='custom'&&typeof rule.after==='string')throw Error('规则需要 JSON 对象')
+  return checkRule(rule,prefix.value.trim())
+ }
+ $('tryRule').onclick=()=>{
+  try{
+   const rule=readRule()
+   const {url}=ruleRequest(rule,prefix.value.trim(),{url:sample,title:'示例',ep:1})
+   const response=responseFor(rule).format==='text'?sampleText.value:JSON.parse(sampleText.value)
+   const reply=parseRuleResponse(rule,response,url)
+   result.textContent=normalizeResolution(reply,url,{}).stream
+  }catch(e){result.textContent=e instanceof SyntaxError?'样例不是有效的 JSON':e.message}
+ }
  for(const n of probeLimits)limit.add(new Option(String(n),n))
  let draft,chosen,editing,removed
  function explainMode(){
@@ -27,7 +68,7 @@ function bindStationSettings(){
   custom.label='自定义站'
   chosen=availablePrefix(chosen,removed,draft)
   $('builtinCount').textContent=(presets.length-removed.size)+' / '+presets.length
-  $('builtinList').replaceChildren(...sources.map(([label,url])=>{
+  $('builtinList').replaceChildren(...sources.map(({name:label,prefix:url})=>{
    const deleted=removed.has(url),host=http(url).hostname
    if(!deleted)builtins.append(new Option(label+' · '+host,url))
    const row=el('div',null,'builtin-row'),info=el('div')
@@ -73,13 +114,47 @@ function bindStationSettings(){
  function begin(entry,preferDefault){
   editing=entry
   asDefault.checked=preferDefault||entry?.prefix===chosen
-  name.value=entry?.name||''
-  prefix.value=entry?.prefix||''
-  type.value=entry?.type||'json'
+  $('stationTransfer').open=false
+  $('stationDocument').value=''
+  $('stationFileName').textContent=entry?.id?entry.id+'.json':'保存后生成独立文件'
+  fillStation(entry)
   editor.hidden=false
   updateEditor()
   name.focus({preventScroll:true})
   $('customHeading').scrollIntoView({block:'start'})
+ }
+ function fillStation(entry){
+  name.value=entry?.name||''
+  prefix.value=entry?.prefix||''
+  const rule=entry?.rule
+  type.value=entry?.type==='auto'?'auto':rule?.method==='POST'?'post':'json'
+  body.value=JSON.stringify(rule?.body||{url:'{url}'},null,2)
+  const custom=rule&&typeof rule.after==='object'
+  lastShared=sharedResponses.has(rule?.after)?rule.after:'json'
+  after.value=custom?'custom':lastShared
+  rules.value=custom?JSON.stringify(rule.after,null,2):''
+  sampleText.value=result.textContent=''
+  $('rulePreview').open=false
+  updateRuleEditor()
+ }
+ $('readStation').onclick=()=>{
+  const doc=$('stationDocument')
+  const count=stationWarnings.length
+  const [entry]=readStationFiles([{id:'import',text:doc.value}],false)
+  stationWarnings.length=count
+  if(!entry)return invalid('请粘贴单个有效的自定义站 JSON。',doc)
+  fillStation(entry)
+  error.hidden=true
+  name.focus()
+ }
+ $('writeStation').onclick=()=>{
+  const url=prefix.value.trim(),doc=$('stationDocument')
+  if(!stationKey(url))return invalid('请先填写 HTTPS 接口地址。',prefix)
+  try{
+   const item=stationForm(name.value.trim()||http(url).hostname,url)
+   doc.value=stationText(item)
+   doc.focus();doc.select();error.hidden=true
+  }catch(e){invalid(e.message,prefix)}
  }
  function finish(){
   editor.hidden=true
@@ -101,16 +176,29 @@ function bindStationSettings(){
      draft.some(item=>item!==editing&&stationKey(item.prefix)===key))
    return invalid('这个接口已存在或已停用，请更换地址。',prefix)
   const label=name.value.trim()||http(url).hostname
-  if(draft.some(item=>item!==editing&&item.name===label)||sources.some(([s])=>s.split(' ·')[0]===label))
+  if(draft.some(item=>item!==editing&&item.name===label)||sources.some(({name})=>name.split(' ·')[0]===label))
    return invalid('站点名称已使用，请换一个名称。',name)
-  const item={name:label,prefix:url,type:type.value}
+  let item
+  try{item=stationForm(label,url)}
+  catch(e){return invalid(e.message,/请求体/.test(e.message)?body:after.value==='custom'?rules:prefix)}
   if(asDefault.checked)chosen=url
   else if(chosen===editing?.prefix)chosen=''
-  if(editing)Object.assign(editing,item)
+  if(editing)draft[draft.indexOf(editing)]=item
   else draft.push(item)
   finish()
   render()
   return true
+ }
+ function stationForm(label,url){
+  const item={...(editing?.id?{id:editing.id}:{}),name:label,prefix:url,type:type.value}
+  if(item.type!=='auto'){
+   const rule=readRule()
+   if(rule.method==='POST'||rule.after!=='json'||/\{(title|episode)\}/.test(url)||url.split('{url}').length>2){
+    item.type='rule'
+    item.rule=rule
+   }
+  }
+  return item
  }
  select.onchange=()=>{
   if(select.value==='add'){select.value=chosen;if(commit())begin(null,true);return}
@@ -120,7 +208,7 @@ function bindStationSettings(){
  }
  add.onclick=()=>{if(commit())begin(null,false)}
  $('discardStation').onclick=()=>{finish();updateEditor();add.focus()}
- editor.oninput=()=>{error.hidden=true}
+ editor.oninput=()=>{error.hidden=true;result.textContent=''}
  $('reset').onclick=()=>{
   finish()
   chosen=initial
@@ -130,25 +218,36 @@ function bindStationSettings(){
   render()
  }
  $('closeSettings').onclick=$('cancel').onclick=()=>panel.close()
- panel.onclose=layout
- $('save').onclick=()=>{
+ panel.onclose=()=>{sampleText.value=result.textContent='';layout()}
+ $('save').onclick=async()=>{
   if(!commit())return
   const next={prefix:chosen,removed:presets.filter(p=>removed.has(p)),type:draft.find(c=>c.prefix===chosen)?.type||'auto',
    parallel:$('parallel').checked,probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
-  try{localStorage.setItem('config',JSON.stringify(next))}
-  catch{return alert('保存失败，请检查可用存储空间。')}
+  panel.inert=true
+  try{await saveStationConfig(next)}
+  catch{return alert('保存失败，请检查站点文件夹权限和可用空间。')}
+  finally{panel.inert=false}
   const stationsChanged=next.prefix!==config.prefix||next.parallel!==config.parallel||
    JSON.stringify(next.removed)!==JSON.stringify(config.removed)||
    JSON.stringify(next.custom)!==JSON.stringify(config.custom)
+  const previous=config
   config=next
   panel.close()
   if(source&&mode==='player'){
-   if(stationsChanged){data={};stationCache.clear();resolveVideo()}
+   if(stationsChanged){
+    const enabled=new Set(stationConfig().map(s=>s.prefix))
+    for(const key of stationCache.keys()){
+     const old=previous.custom.find(s=>s.prefix===key)
+     const now=next.custom.find(s=>s.prefix===key)
+     if(!enabled.has(key)||JSON.stringify(old)!==JSON.stringify(now))stationCache.delete(key)
+    }
+    data={};resolveVideo()
+   }
    else setProbeLimit?.(config.probeLimit)
   }
  }
  function openSettings(){
-  draft=config.custom.map(c=>({...c}))
+  draft=JSON.parse(JSON.stringify(config.custom))
   removed=new Set(config.removed)
   $('presetManager').open=false
   chosen=config.prefix

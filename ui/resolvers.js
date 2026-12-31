@@ -1,21 +1,4 @@
-const resourcePrefix='https://wsyzy.cc/index.php/ajax/suggest?mid=1&wd='
-const sources=[
- ['937 解析',initial],
- ['LX 解析 1','https://jx1.lxyy.club/index.php?url='],
- ['LX 解析','https://jx.lxyy.club/index.php?url='],
- ['无损云 · 按片名匹配',resourcePrefix,'resource'],
- ['臻享视听','https://aibox.eu.org/?url=','probe'],
- ['酥皮解析','https://art.txnp.cn/?url=','probe'],
- ['智能播放器','https://jiexi.bot.cd/?url=','smart'],
- ['爱豆解析','https://jx.aidouer.net/?url=','probe'],
- ['789 解析','https://jiexi.789jiexi.com/?url=','probe'],
- ['77FLV','https://jx.77flv.cc/?url=','probe'],
- ['M3U8TV','https://jx.m3u8.tv/jiexi/?url=','probe'],
- ['playm3u8','https://www.playm3u8.cn/jiexi.php?url=','probe'],
- ['ckplayer','https://www.ckplayer.vip/jiexi/?url=','probe'],
- ['ik9','https://yparse.ik9.cc/index.php?url=','probe']
-]
-const presets=sources.map(s=>s[1])
+const presets=sources.map(s=>s.prefix)
 // Migrate previously saved presets without touching other custom JSON endpoints.
 function directPrefix(prefix){
  switch(prefix){
@@ -27,10 +10,6 @@ function directPrefix(prefix){
   case 'https://free.maccms.xyz/?url=':return initial
   default:return prefix
  }
-}
-function stationKey(prefix){
- const u=http(prefix)
- return u?.protocol==='https:'?u.href:''
 }
 const probeLimits=[3,5,10],defaultProbeLimit=10
 function validProbeLimit(n){
@@ -49,26 +28,19 @@ function loadStations(saved){
   const key=stationKey(entry?.prefix)
   if(!key||used.has(key)||directPrefix(entry.prefix)!==entry.prefix)return
   used.add(key)
-  custom.push({prefix:entry.prefix,name:entry.name?.trim()||http(entry.prefix).hostname,
-   type:entry.type==='auto'?'auto':'json'})
+  custom.push({...(entry.id?{id:entry.id}:{}),prefix:entry.prefix,name:entry.name?.trim()||http(entry.prefix).hostname,
+   type:['auto','rule'].includes(entry.type)?entry.type:'json',
+   ...(entry.type==='rule'?{rule:entry.rule}:{})})
  }
  if(Array.isArray(saved.custom))saved.custom.forEach(add)
  // The previous version only persisted the active prefix.
- if(!presets.includes(prefix))add({prefix,type:saved.type})
+ if(!saved.stationIds&&!presets.includes(prefix))add({prefix,type:saved.type})
  const selected=custom.find(c=>stationKey(c.prefix)===stationKey(prefix))
  const builtin=presets.find(p=>stationKey(p)===stationKey(prefix))
  const active=availablePrefix(selected?.prefix||builtin,new Set(removed),custom)
  const probeLimit=saved.probeLimitVersion===2?validProbeLimit(saved.probeLimit):defaultProbeLimit
  return {...saved,probeLimit,custom,removed,prefix:active,
   type:custom.find(c=>c.prefix===active)?.type||'auto'}
-}
-function smartMedia(html){
- const raw=html.match(/\bvar\s+raw\s*=\s*["']([^"']+)["']/)?.[1]
- if(!raw)return ''
- try{
-  const u=http(raw.startsWith('https://')?raw:atob(raw))
-  return u?.protocol==='https:'&&/\.(mp4|m3u8)$/i.test(u.pathname)?u.href:''
- }catch{return ''}
 }
 async function qqEpisodes(url){
  const match=url.match(/^https:\/\/v\.qq\.com\/x\/cover\/([\w-]+)(?:\/([\w-]+))?\.html/)
@@ -86,34 +58,29 @@ async function qqEpisodes(url){
  if(match[2]&&!list.some(v=>v.url===url))return []
  return list
 }
-function resourceEpisodes(text){
- return String(text||'').split('$$$')[0].split('#').map(s=>{
-  const at=s.indexOf('$')
-  return {label:at<0?'':s.slice(0,at),url:s.slice(at+1)}
- }).filter(v=>http(v.url)).map((e,i)=>({...e,episode:i+1,label:e.label||'第 '+(i+1)+' 集'}))
+
+// Preserve the previous auto mode for custom aliases of built-in endpoints.
+function customKind(c){
+ if(c.type!=='auto')return c.type||'json'
+ const u=http(c.prefix)
+ if(u?.origin==='https://jx.937937.online'&&u.pathname==='/')return '937'
+ if(['jx1.lxyy.club','jx.lxyy.club'].includes(u?.host)&&u.pathname==='/index.php')return 'lx'
+ return 'json'
 }
-async function resourceSearch(name,ep,old,signal){
- if(!name)throw Error('无损云需要片名，请从推荐卡片进入')
- let entries=old?.resourceName===name?old.episode_options:null
- if(!entries){
-  const j=await request(resourcePrefix+encodeURIComponent(name),null,false,signal)
-  if(signal?.aborted)throw Error('已取消')
-  const match=(j.list||[]).find(x=>x.name?.trim()===name&&/^\d+$/.test(x.id))
-  if(!match)throw Error('无损云未找到同名影片')
-  const details=await request('https://api.wsyzy.net/api.php/provide/vod/?ac=detail&ids='+match.id,null,false,signal)
-  const v=details.list?.[0]
-  if(!v||v.vod_name?.trim()!==name)throw Error('资源名称不匹配')
-  entries=resourceEpisodes(v.vod_play_url)
+function stationConfig(){
+ const custom=config.custom||[]
+ const removed=new Set(config.removed)
+ const list=[]
+ if(config.prefix&&!removed.has(config.prefix))list.push(custom.find(c=>c.prefix===config.prefix)||{prefix:config.prefix,type:config.type})
+ if(config.parallel){
+  for(const prefix of presets)if(prefix!==config.prefix&&!removed.has(prefix))list.push({prefix,type:'auto'})
+  for(const item of custom)if(item.prefix!==config.prefix)list.push(item)
  }
- const item=entries[ep-1]
- if(!item)throw Error('无损云没有该集')
- return {playback_title:name+' '+item.label,stream_url:item.url,episode_options:entries,selected_episode:ep,resourceName:name}
+ return list.map(c=>{
+  const index=presets.indexOf(c.prefix)
+  const station=sources[index]
+  const rule=station?.rule||c.rule
+  return {...c,index,kind:station?.kind||customKind(c),before:{...station?.before},after:{...station?.after},
+   ...(rule?{rule:JSON.parse(JSON.stringify(rule))}:{}),name:c.name||station?.name.split(' ·')[0]||http(c.prefix).hostname}
+ })
 }
-async function smartRequest(url,signal){
- const inner=new URL('https://jiexi.bot.cd/jx/')
- inner.searchParams.set('url',url)
- const stream=smartMedia(await request(inner.href,null,true,signal))
- if(!stream)throw Error('未取得直链')
- return {stream_url:stream}
-}
-if(typeof module!=='undefined')module.exports={resourceEpisodes,presets}

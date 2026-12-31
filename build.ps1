@@ -29,13 +29,15 @@ Get-PackageFile 'https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1
 if(!(Test-Path .work/webview/lib/net462)){Expand-Archive .work/webview.zip .work/webview -Force}
 $dest=if($Smoke){'.work\smoke'}elseif($Stage){'.work\win-stage'}else{'dist\ShiYing'}
 New-Item -ItemType Directory -Force "$dest\ui" | Out-Null
-Copy-Item ui\* "$dest\ui"
+Get-ChildItem -File ui | Copy-Item -Destination "$dest\ui"
+New-Item -ItemType Directory -Force "$dest\ui\stations" | Out-Null
+Copy-Item ui\stations\*.json "$dest\ui\stations"
 Copy-Item .work\webview\runtimes\win-x64\native\WebView2Loader.dll,.work\webview\LICENSE.txt,.work\webview\NOTICE.txt $dest
 $lib='.work\webview\lib\net462\Microsoft.Web.WebView2'
 Copy-Item "$lib.Core.dll","$lib.WinForms.dll" $dest
 $extra=@('/win32icon:windows\ShiYing.ico')
 if($Smoke){$extra+='/define:TEST'}
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:$dest\ShiYing.exe /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:$lib.Core.dll /r:$lib.WinForms.dll @extra windows\App.cs
+& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /out:$dest\ShiYing.exe /r:System.Net.Http.dll /r:System.Web.Extensions.dll /r:$lib.Core.dll /r:$lib.WinForms.dll @extra windows\App.cs windows\StationStore.cs
 if($LASTEXITCODE){throw 'C# build failed'}
 if(!$Smoke){
  # The live folder may contain a private WebView profile. Only ship build inputs.
@@ -46,6 +48,7 @@ if(!$Smoke){
  try {
   $files=@('ShiYing.exe','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','LICENSE.txt','NOTICE.txt')
   $files+=Get-ChildItem -File ui | ForEach-Object { 'ui/'+$_.Name }
+  $files+=Get-ChildItem -File ui/stations -Filter *.json | ForEach-Object { 'ui/stations/'+$_.Name }
   foreach($file in $files){
    $item=Join-Path $PSScriptRoot "$dest/$file"
    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$item,"ShiYing/$file")

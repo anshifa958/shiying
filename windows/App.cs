@@ -18,6 +18,7 @@ class App : Form {
  readonly Button exitVideo=new Button{Visible=false,TabStop=false,AccessibleName="退出全屏",
   FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(35,39,46),Cursor=Cursors.Hand};
  readonly JavaScriptSerializer json=new JavaScriptSerializer {MaxJsonLength=16000000};
+ readonly StationStore stations=new StationStore(Application.StartupPath);
  readonly HttpClient http=new HttpClient(new HttpClientHandler{AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate,UseCookies=false,AllowAutoRedirect=false}){
   Timeout=TimeSpan.FromSeconds(32),MaxResponseContentBufferSize=7000000};
  int bar;
@@ -169,6 +170,8 @@ class App : Form {
    };
    a.ContainsFullScreenElementChanged+=delegate{Fullscreen(a.ContainsFullScreenElement);};
    b.ContainsFullScreenElementChanged+=delegate{Fullscreen(b.ContainsFullScreenElement);};
+   await a.AddScriptToExecuteOnDocumentCreatedAsync(
+    "if(window===window.top&&location.origin==='https://app.shiying.invalid')window.stationFiles="+json.Serialize(stations.Snapshot())+";");
    a.Navigate(StartPage);
 #if TEST
    a.IsMuted=true;await Smoke();
@@ -271,6 +274,12 @@ class App : Form {
   var m=json.Deserialize<Command>(e.TryGetWebMessageAsString());
   var b=web.CoreWebView2;
   switch(m.cmd){
+   case "saveStations":
+    try{
+     stations.Apply(json.Deserialize<StationEdits>(m.body));
+     Run("reply("+m.id+",'ok','')");
+    }catch(Exception){Run("reply("+m.id+",'','写入站点配置失败')");}
+    break;
    case "mediaProbe":
     if(Valid(m.url)&&m.url.StartsWith("https://"))await Probe(m);
     else Run("reply("+m.id+",'','暂时无法检测')");

@@ -15,6 +15,8 @@ with sync_playwright() as w:
    else:r.abort()
   p.route('**/*',route)
   p.add_init_script("window.Native={send(){}}")
+  from station_fixture import station_script
+  p.add_init_script(station_script)
   p.goto("https://local.test/index.html")
   def seed(n):
    p.evaluate("""n=>{

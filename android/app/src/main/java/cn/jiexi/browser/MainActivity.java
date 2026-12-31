@@ -329,6 +329,8 @@ public class MainActivity extends Activity {
         if(!rebuilding&&!isDestroyed()&&!isFinishing())ui.evaluateJavascript(js,null);
     }
     final class Bridge {
+        private final StationStore stations=new StationStore(MainActivity.this);
+        @JavascriptInterface public String stationFiles(){return stations.snapshot();}
         @JavascriptInterface public boolean isForeground(){return foreground;}
         @JavascriptInterface public boolean supportsCast(){return true;}
         @JavascriptInterface public boolean supportsSystemLevels(){return true;}
@@ -336,7 +338,14 @@ public class MainActivity extends Activity {
             try{
                 JSONObject m=new JSONObject(msg);
                 String cmd=m.optString("cmd"),url=m.optString("url");
-                if("cancelRequest".equals(cmd)){
+                if("saveStations".equals(cmd)){
+                    int id=m.optInt("id");
+                    String error="";
+                    try{stations.apply(m.getString("body"));}
+                    catch(Exception ex){error="写入站点配置失败";}
+                    String reply="reply("+id+",'ok',"+JSONObject.quote(error)+")";
+                    runOnUiThread(()->run(reply));
+                }else if("cancelRequest".equals(cmd)){
                     PendingRequest pending=requests.remove(m.optInt("id"));
                     if(pending!=null)pending.cancel();
                 }else if("request".equals(cmd)){

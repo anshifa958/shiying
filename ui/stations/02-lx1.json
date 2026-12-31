@@ -1,0 +1,10 @@
+{
+  "name": "LX 解析 1",
+  "prefix": "https://jx1.lxyy.club/index.php?url=",
+  "kind": "lx",
+  "before": {},
+  "after": {
+    "page": "lxPage",
+    "result": "lxResult"
+  }
+}

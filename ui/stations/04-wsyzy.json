@@ -1,0 +1,10 @@
+{
+  "name": "无损云 · 按片名匹配",
+  "prefix": "https://wsyzy.cc/index.php/ajax/suggest?mid=1&wd=",
+  "kind": "resource",
+  "before": {},
+  "after": {
+    "search": "resourceId",
+    "detail": "resourceList"
+  }
+}

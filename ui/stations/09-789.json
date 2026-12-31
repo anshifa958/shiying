@@ -1,0 +1,9 @@
+{
+  "name": "789 解析",
+  "prefix": "https://jiexi.789jiexi.com/?url=",
+  "kind": "probe",
+  "before": {},
+  "after": {
+    "media": "media"
+  }
+}
