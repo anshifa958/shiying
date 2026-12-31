@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 with sync_playwright() as w:
@@ -13,7 +14,7 @@ with sync_playwright() as w:
    else:r.abort()
   p.route('**/*',route)
   p.add_init_script("window.calls=[];window.Native={send(s){calls.push(JSON.parse(s))}}")
-  from station_fixture import station_script
+  from station_fixture import station_script,simulate_trial
   p.add_init_script(station_script)
   p.goto("https://local.test/index.html")
   def check_header():
@@ -63,24 +64,37 @@ with sync_playwright() as w:
   assert p.input_value('#presets').startswith('https://old.example/')
   assert p.locator('#presets option[value="https://yparse.ik9.cc/index.php?url="]').count()==1
   p.select_option('#probeLimit','5')
-  p.click('#addStation')
-  p.fill('#stationName','Second')
-  p.fill('#prefix','https://old.example/api?url=')
-  p.click('#save')
-  assert p.is_visible('#stationError')
+  assert p.locator('#addStation,#presets option[value="add"],#asDefault').count()==0
+  def tool(url):
+   p.click('#openStationTool')
+   p.fill('#prefix',url)
+  def add():
+   simulate_trial(p)
+   p.click('#submitStation')
+   p.wait_for_selector('#stationTool',state='hidden')
+   assert p.is_visible('#stationStatus')
+  tool('https://old.example/api?url=')
+  assert p.is_visible('#toolError') and p.is_disabled('#submitStation')
+  p.fill('#prefix','http://two.example')
+  assert p.is_disabled('#submitStation') and not p.input_value('#toolDocument')
   p.fill('#prefix','https://two.example/api?url={url}')
-  p.check('#asDefault')
-  p.click('#addStation')
-  assert p.input_value('#presets').startswith('https://two.example/')
-  assert not p.is_checked('#asDefault')
+  p.click('#advancedStation summary')
+  p.fill('#stationName','Second')
+  assert json.loads(p.input_value('#toolDocument'))==dict(name='Second',prefix='https://two.example/api?url={url}',type='json')
+  assert p.evaluate("toolBody.scrollWidth<=toolBody.clientWidth && stationTool.scrollWidth<=stationTool.clientWidth")
+  add()
+  assert p.evaluate("config.custom.length===2 && config.probeLimit===10")
+  p.select_option('#presets','https://two.example/api?url={url}')
   assert p.evaluate("""()=>{
     const body=settingsBody.getBoundingClientRect()
     const footer=$('save').parentNode.getBoundingClientRect()
     return body.bottom<=footer.top+1 && footer.bottom<=innerHeight &&
      settingsBody.scrollWidth<=settingsBody.clientWidth && panel.scrollWidth<=panel.clientWidth
   }""")
-  p.fill('#stationName','Third')
-  p.fill('#prefix','https://three.example/?url=')
+  tool('https://three.example')
+  assert json.loads(p.input_value('#toolDocument'))==dict(name='three.example',prefix='https://three.example/?url=',type='json')
+  add()
+  assert p.input_value('#presets').startswith('https://two.example')
   p.click('#save')
   p.reload()
   p.click('#settings')
@@ -93,15 +107,21 @@ with sync_playwright() as w:
   p.click('#settings')
   assert p.input_value('#probeLimit')=='5'
   assert p.evaluate("stationConfig().length===presets.length+3 && stationConfig().filter(x=>x.name==='Second').length===1")
-  p.click('#addStation')
-  p.fill('#prefix','https://discard.example/?url=')
-  p.click('#addStation')
+  tool('https://discard.example/?url=')
+  p.evaluate("window.back()")
+  assert not p.is_visible('#stationTool') and p.is_visible('#panel')
   p.click('#closeSettings')
   p.click('#settings')
   assert p.locator('.custom-row').count()==3
   p.locator('.custom-row').nth(1).get_by_text('编辑').click()
-  assert p.is_checked('#asDefault')
-  p.fill('#prefix','https://two.example/new?url=')
+  assert p.locator('#stationEditor :is(input,select,textarea)').count()==1
+  entry=json.loads(p.input_value('#stationDocument'))
+  assert entry['name']=='Second'
+  p.fill('#stationDocument','{}')
+  p.click('#save')
+  assert p.is_visible('#stationError')
+  entry['prefix']='https://two.example/new?url='
+  p.fill('#stationDocument',json.dumps(entry))
   p.uncheck('#parallel')
   p.click('#save')
   p.reload()
@@ -151,14 +171,14 @@ with sync_playwright() as w:
   p.click('#save')
   assert p.evaluate("stationConfig().length===presets.length+2&&config.prefix===initial")
   p.click('#settings')
-  p.click('#addStation')
-  p.fill('#prefix','https://rule.example/resolve?url={url}')
+  tool('https://rule.example/resolve?url={url}')
+  p.click('#advancedStation summary')
+  p.select_option('#type','json')
   assert p.input_value('#stationAfter')=='json'
   p.select_option('#stationAfter','custom')
   assert 'stream_url' in p.input_value('#stationRule')
   p.fill('#stationRule','{"stream":"data.url","transforms":["unknown"]}')
-  p.click('#save')
-  assert p.is_visible('#stationError')
+  assert p.is_disabled('#submitStation') and p.is_visible('#toolError')
   p.fill('#stationRule','{"stream":"data.url","transforms":["trim"]}')
   p.click('#rulePreview summary')
   p.fill('#ruleSample','{"data":{"url":" /offline-test.mp4 "}}')
@@ -166,40 +186,52 @@ with sync_playwright() as w:
   p.click('#tryRule')
   assert p.inner_text('#ruleResult')=='https://rule.example/offline-test.mp4'
   assert p.evaluate("calls.filter(c=>c.cmd==='request').length")==count
-  assert p.evaluate("settingsBody.scrollWidth<=settingsBody.clientWidth")
-  p.click('#save')
+  assert p.evaluate("toolBody.scrollWidth<=toolBody.clientWidth")
+  add()
+  p.click('#cancel')
   p.reload()
   assert p.evaluate("stationConfig().some(s=>s.kind==='rule'&&s.rule.after.stream==='data.url')")
   assert p.evaluate("!localStorage.config.includes('offline-test')")
   p.click('#settings')
   p.locator('.custom-row').last.get_by_text('编辑').click()
-  assert p.input_value('#stationAfter')=='custom'
-  assert p.input_value('#ruleSample')==''
-  p.select_option('#stationAfter','json')
+  entry=json.loads(p.input_value('#stationDocument'))
+  assert entry.pop('rule')['after']['stream']=='data.url'
+  entry['type']='json'
+  p.fill('#stationDocument',json.dumps(entry))
   p.click('#save')
   assert p.evaluate("!('rule' in config.custom.at(-1))")
   p.click('#settings')
-  p.click('#addStation')
-  p.fill('#prefix','https://post.example/resolve')
+  tool('https://post.example/resolve')
+  p.click('#advancedStation summary')
+  assert p.input_value('#ruleSample')==''
   p.select_option('#type','post')
   p.fill('#stationBody','{"input":"{url}","episode":"{episode}"}')
   p.select_option('#stationAfter','text')
-  p.click('#stationTransfer summary')
-  p.click('#writeStation')
-  assert p.evaluate("JSON.parse($('stationDocument').value).rule.after==='text'")
-  p.fill('#prefix','https://changed.example/test')
-  p.click('#readStation')
-  assert p.input_value('#prefix')=='https://post.example/resolve'
-  p.click('#save')
+  assert json.loads(p.input_value('#toolDocument'))['rule']['after']=='text'
+  add()
+  p.click('#closeSettings')
   p.reload()
   assert p.evaluate("config.custom.at(-1).rule.after==='text'&&config.custom.at(-1).rule.method==='POST'")
   p.click('#settings')
   p.locator('.custom-row').last.get_by_text('编辑').click()
-  p.select_option('#stationAfter','custom')
-  assert '"text"' in p.input_value('#stationRule')
-  p.fill('#stationRule','{"stream":"other"}')
+  p.fill('#stationDocument','{}')
   p.click('#cancel')
   assert p.evaluate("config.custom.at(-1).rule.after==='text'&&config.custom.at(-2).type==='json'")
+  p.click('#settings')
+  p.click('#openStationTool')
+  p.click('#importMode')
+  for bad in ['[{}]','{','{"name":"bad","prefix":"https://x.example/","type":"script"}']:
+   p.fill('#toolDocument',bad)
+   assert p.is_disabled('#submitStation') and p.is_visible('#toolError')
+  p.fill('#toolDocument',json.dumps(dict(name='Imported',prefix='https://import.example/?url=',kind='json',id='bad')))
+  add()
+  assert p.evaluate("config.custom.at(-1).name==='Imported' && !config.custom.at(-1).id")
+  tool('https://page.example/play')
+  p.click('#advancedStation summary')
+  p.select_option('#type','probe')
+  add()
+  p.reload()
+  assert p.evaluate("stationConfig().at(-1).kind==='probe'&&config.custom.at(-1).prefix==='https://page.example/play?url='")
   assert not errors,errors
   print(width,'ok')
   p.close()

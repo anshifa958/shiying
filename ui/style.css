@@ -167,19 +167,19 @@ button.history-item:hover strong{color:var(--mint)}
  #historyFilters,#historyActions{padding-top:5px}
  #historyScroll{padding-block:7px}
 }
-#panel{--edge:22px;--rule:#2b3241;--accent:#64e5c4;width:min(548px,95vw);max-width:95vw;max-height:92vh;max-height:92dvh;overflow:hidden;padding:0;background:#13171f;border:1px solid #313745;box-shadow:0 24px 80px #05081175;font-size:14px}
-#panel::backdrop{background:#050917a6}
-#panel[open]{display:flex;flex-direction:column;overflow-y:auto}
+#panel,#stationTool{--edge:22px;--rule:#2b3241;--accent:#64e5c4;width:min(548px,95vw);max-width:95vw;max-height:92vh;max-height:92dvh;overflow:hidden;padding:0;background:#13171f;border:1px solid #313745;box-shadow:0 24px 80px #05081175;font-size:14px}
+#panel::backdrop,#stationTool::backdrop{background:#050917a6}
+#panel[open],#stationTool[open]{display:flex;flex-direction:column;overflow-y:auto}
 #panel svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .settings-top,#panel .actions{flex:none;padding:14px var(--edge);margin:0}
 .settings-top{border-bottom:1px solid var(--rule)}
-#settingsTitle,#addStation,.custom-title,.editor-tools>div{display:flex;align-items:center;gap:9px}
+#settingsTitle,.custom-title{display:flex;align-items:center;gap:9px}
 #settingsTitle svg{color:var(--accent);width:22px;height:22px}
 #panel button{border-radius:9px;min-height:34px;padding:6px 12px;font-size:13px;outline-color:var(--accent)}
 #panel button:enabled:hover{filter:brightness(1.15)}
 #panel #closeSettings{display:grid;place-items:center;padding:6px;background:none;color:#aab6cc;margin-right:-6px}
 #panel #closeSettings:hover,#panel .custom-row button:hover,#panel #discardStation:hover{background:#242d3a}
-#settingsBody{min-height:min(96px,30dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 var(--edge);scroll-padding:16px 0}
+#settingsBody,#toolBody{min-height:min(96px,30dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 var(--edge);scroll-padding:16px 0}
 .settings-group{padding:14px 0}
 #panel #cacheStatus:empty{display:none}
 @media(min-width:521px) and (max-height:800px){
@@ -210,8 +210,9 @@ button.history-item:hover strong{color:var(--mint)}
 #panel .builtin-row.removed button{color:var(--accent)}
 .builtin-row.removed>div{opacity:.55;text-decoration:line-through}
 #builtinCount,#stationCount,.default-badge{display:inline-block;color:#b7c4da;background:#293141;font-size:12px;line-height:20px;padding:0 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
-#panel #addStation{gap:4px;background:#193c38;color:#7eefd4;padding-inline:11px}
-#addStation svg{width:17px;height:17px}
+#panel #openStationTool{background:#193c38;color:#7eefd4;padding-inline:11px;flex:none}
+#panel #stationStatus{color:var(--accent);overflow-wrap:anywhere}
+#panel #stationStatus:empty{display:none}
 #panel #clearCache{background:#242d3a;color:#bfcde2}
 #panel #cacheStatus:not(:empty),#panel code{color:var(--accent)}
 .custom-row{display:flex;gap:4px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
@@ -225,25 +226,46 @@ button.history-item:hover strong{color:var(--mint)}
 #panel .custom-row button:last-child,#panel #stationError{color:#ffaaa6}
 #stationEditor{margin:12px 0 0;padding:15px 15px 8px;border:1px solid #323e4d;background:#191f2a;border-radius:13px}
 .editor-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:13px}
-#stationEditor label{min-width:0;margin:0;font-size:13px;color:#d4deee}
-.prefix-field{grid-column:1/-1}
+#stationEditor label,#stationTool label{min-width:0;margin:0;font-size:13px;color:#d4deee}
+#filmPicker{position:sticky;top:var(--bar-height,68px);z-index:3;padding:9px 3%;background:#173631;color:#83f4d9;border-bottom:1px solid #28584d;font-size:14px}
+#filmPicker>div,#trialTitle{min-width:0;overflow-wrap:anywhere}
+#filmPicker small{color:#b0d4cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 0}
+#leavePicker,#panel :is(#chooseFilm,#retryTrial,#resumeTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
+#trialBox{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
+#panel #trialStatus{overflow-wrap:anywhere}
+#panel #trialStatus[data-state=ok]{color:var(--accent)}
+#panel #trialStatus[data-state=error]{color:#ffaaa6}
+#trialVideo{margin-top:8px;aspect-ratio:16/9;max-height:30vh;height:auto;border-radius:9px}
+#panel #cancelTool{margin-right:auto}
+#panel #stationTool .actions{gap:6px}
+@media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
+#toolTitle{font-size:18px}
+#toolBody{padding-block:14px}
+.tool-modes{display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
+#panel .tool-modes button{background:none;color:#b9c6de;padding-inline:4px}
+#panel .tool-modes [aria-pressed=true]{background:#22423e;color:#86f7d9;font-weight:600}
+#advancedStation{border-block:1px solid var(--rule);margin:14px 0}
+#advancedStation>summary{padding:12px 0;cursor:pointer;font-weight:600}
+#advancedStation[open]{padding-bottom:14px}
+#panel #toolError{flex:1 0 100%;color:#ffaaa6;overflow-wrap:anywhere;max-height:16vh;overflow:auto}
+#panel #submitStation{background:#68e7c7;color:#0b2924}
+#panel #cancelTool,#panel #tryRule{background:#283344;color:#d4deee}
+#panel #stationFileName{overflow-wrap:anywhere;min-width:0}
 #panel #prefixHint,#panel #stationError{margin-top:8px}
 #ruleEditor,#rulePreview,#customAfter{margin-top:12px}
 #bodyEditor{margin-bottom:12px}
-#stationEditor textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;margin:6px 0;padding:10px;border:1px solid #364052;border-radius:9px;background:#202734;color:#ecf1fc;font:13px/1.5 monospace;outline-color:var(--mint)}
-#stationTransfer{margin-top:12px;font-size:14px;overflow-wrap:anywhere}
-#stationTransfer summary{cursor:pointer;margin-bottom:6px}
+#stationEditor textarea,#stationTool textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;margin:6px 0;padding:10px;border:1px solid #364052;border-radius:9px;background:#202734;color:#ecf1fc;font:13px/1.5 monospace;outline-color:var(--accent)}
+#toolDocument:read-only{color:#9af4dc;background:#10151c}
 #rulePreview summary{cursor:pointer;margin-bottom:8px;font-size:14px}
-#ruleResult{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px;color:var(--mint)}
+#ruleResult{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px;color:var(--accent)}
 .editor-tools{flex-wrap:wrap;margin-top:8px;font-size:13px}
-#panel #asDefault{width:18px;height:18px}
 #panel .actions{border-top:1px solid #343b4b;gap:9px;flex-wrap:wrap;background:#161b25}
 #panel .actions button{flex:none;font-size:14px;min-height:38px;padding:8px 18px}
 #panel #save{min-width:86px}
 #panel #reset{margin-right:auto;background:none;padding-inline:0;color:#a9b6cc}
 #panel #reset:hover{color:var(--accent)}
 @media(max-width:520px){
- #panel{--edge:16px;border-radius:16px}
+ #panel,#stationTool{--edge:16px;border-radius:16px}
  .settings-top,#panel .actions{padding-block:10px}
  #panel .check-row{padding-right:4px;gap:15px}
  .default-row{display:block}
@@ -256,12 +278,12 @@ button.history-item:hover strong{color:var(--mint)}
  #panel small{font-size:12px}
 }
 @media(max-width:355px){
- #panel{--edge:12px}
+ #panel,#stationTool{--edge:12px}
  .editor-fields{grid-template-columns:100%}
  #panel .custom-row button{padding-inline:5px}
 }
 @media(max-height:460px){
- #panel{max-height:98dvh}
+ #panel,#stationTool{max-height:98dvh}
  .settings-top,#panel .actions{padding-block:5px}
 }
 #toast{width:max-content;max-width:90vw;overflow-wrap:anywhere;position:fixed;bottom:16%;left:50%;transform:translateX(-50%);background:#1a2847;color:white;padding:10px 18px;border-radius:12px;z-index:10}
@@ -584,8 +606,8 @@ p,small{color:#9ca6bd}
  #historyDialog #historyTitle{flex-basis:100%}
 }
 @media(max-height:300px){
- #historyDialog[open],#panel[open]{display:block}
- #historyScroll,#settingsBody{overflow:visible}
+ #historyDialog[open],#panel[open],#stationTool[open]{display:block}
+ #historyScroll,#settingsBody,#toolBody{overflow:visible}
  #historyEmpty{min-height:0}
 }
 #video{touch-action:manipulation}

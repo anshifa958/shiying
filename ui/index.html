@@ -11,6 +11,10 @@
 <button id="showHistory" title="观看历史" aria-label="观看历史"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2.4 7.2M3 5v6h6M12 7v5l3.5 2"/></svg><span>历史</span></button>
 <button id="settings" title="设置" aria-label="设置"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 4.5 10.2 2h3.6l.7 2.5 2.7 1.6 2.5-.7 1.8 3.2-1.8 1.8v3.2l1.8 1.8-1.8 3.2-2.5-.7-2.7 1.6-.7 2.5h-3.6l-.7-2.5-2.7-1.6-2.5.7-1.8-3.2 1.8-1.8v-3.2L2.5 8.6l1.8-3.2 2.5.7z"/><circle cx="12" cy="12" r="3.5"/></svg><span>设置</span></button>
 </header>
+<div id="filmPicker" class="flex" hidden>
+ <div><strong>选择试播影片</strong><small id="pickerHint"></small></div>
+ <button id="leavePicker">返回工具</button>
+</div>
 <main id="start">
 <div id="platforms" class="rail"></div>
 <div class="flex toolbar"><div id="channels" class="rail"></div>
@@ -178,46 +182,68 @@
  <section class="settings-group" aria-labelledby="customTitle">
   <div class="flex" id="customHeading">
    <h3 id="customTitle">自定义解析站<span id="stationCount"></span></h3>
-   <button id="addStation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="addText">添加</span></button>
+   <button id="openStationTool" aria-haspopup="dialog">解析站工具</button>
   </div>
   <small id="stationFilesWarning" role="alert" hidden></small>
-  <small id="stationHint">可添加 JSON 直链接口，或自定义请求和响应处理规则</small>
+  <small id="stationHint">在解析站工具里填写接口地址，或粘贴已有的 JSON。</small>
+  <small id="stationStatus" role="status"></small>
   <div id="stationEditor" hidden>
-   <div class="editor-fields">
-    <label>站点名称<input id="stationName" maxlength="36" placeholder="留空使用域名" autocomplete="off"></label>
-    <label>请求方式<select id="type"><option value="json">GET</option><option value="post">POST JSON</option><option value="auto">旧版自动识别</option></select></label>
-    <label class="prefix-field">接口地址<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
-   </div>
-   <small id="prefixHint">使用 HTTPS 地址。GET 支持 {url}、{title}、{episode}，没有占位符时在末尾追加播放页链接。</small>
-   <div id="ruleEditor" hidden>
-    <div id="bodyEditor" hidden>
-     <label>本站请求体（JSON）<textarea id="stationBody" rows="3" spellcheck="false" maxlength="8192"></textarea></label>
-     <small>POST 使用固定接口地址。可将 {url}、{title}、{episode} 作为字段值。</small>
-    </div>
-    <label>响应后处理<select id="stationAfter"></select></label>
-    <div id="customAfter" hidden>
-     <label>本站规则（JSON）<textarea id="stationRule" spellcheck="false" rows="6" maxlength="8192"></textarea></label>
-     <small>只影响本站。stream 填字段路径或候选路径数组。transforms 可依次使用 trim、base64、decodeURIComponent。</small>
-    </div>
-    <details id="rulePreview">
-     <summary>用响应样例试算</summary>
-     <label>响应内容（仅本次试算）<textarea id="ruleSample" rows="3" spellcheck="false" placeholder='{"data":{"url":"https://media.example/video.mp4"}}'></textarea></label>
-     <button type="button" id="tryRule">离线试算</button>
-     <output id="ruleResult" aria-live="polite"></output>
-    </details>
-   </div>
+   <label>单站 JSON<textarea id="stationDocument" spellcheck="false" rows="8" autocapitalize="off"></textarea></label>
    <small id="stationError" role="alert" hidden></small>
-   <details id="stationTransfer">
-    <summary>导入或导出本站 JSON</summary>
-    <small id="stationFileName"></small>
-    <textarea id="stationDocument" spellcheck="false" rows="6" maxlength="65536" aria-label="单站 JSON" placeholder="粘贴一个自定义站的配置，或生成当前站的配置后复制"></textarea>
-    <div class="flex"><button type="button" id="readStation">填入表单</button><button type="button" id="writeStation">生成并选中</button></div>
-   </details>
    <div class="flex editor-tools">
-    <div><input type="checkbox" id="asDefault" aria-labelledby="defaultText"><span id="defaultText">设为默认站</span></div>
+    <small id="stationFileName"></small>
     <button id="discardStation">取消编辑</button>
    </div>
   </div>
+  <dialog id="stationTool" aria-labelledby="toolTitle">
+   <div class="settings-top"><h2 id="toolTitle">解析站工具</h2></div>
+   <div id="toolBody">
+    <div class="tool-modes">
+     <button id="generateMode" aria-pressed="true">填写地址</button>
+     <button id="importMode" aria-pressed="false">粘贴 JSON</button>
+    </div>
+    <div id="generatorFields">
+     <label>解析接口<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
+     <small id="prefixHint">选片后自动分析响应，生成配置并试播。</small>
+     <details id="advancedStation">
+      <summary>站名与解析方式</summary>
+      <div class="editor-fields">
+       <label>站点名称<input id="stationName" maxlength="36" placeholder="默认使用域名" autocomplete="off"></label>
+       <label>解析方式<select id="type"><option value="detect">自动分析</option><option value="json">GET 接口</option><option value="probe">网页播放器</option><option value="post">POST JSON</option><option value="lx">LX 两步解析</option><option value="937">937 多线路</option><option value="smart">智能播放器</option><option value="html">网页直链</option><option value="resource">片名检索</option></select></label>
+      </div>
+      <div id="ruleEditor">
+       <div id="bodyEditor" hidden>
+        <label>请求体（JSON）<textarea id="stationBody" rows="3" spellcheck="false" maxlength="8192"></textarea></label>
+        <small>使用固定接口地址。字段值可以是 {url}、{title}、{episode}。</small>
+       </div>
+       <label>响应后处理<select id="stationAfter"></select></label>
+       <div id="customAfter" hidden>
+        <label>本站规则（JSON）<textarea id="stationRule" spellcheck="false" rows="5" maxlength="8192"></textarea></label>
+        <small>stream 填字段路径或路径数组。transforms 支持 trim、base64、decodeURIComponent。</small>
+       </div>
+       <details id="rulePreview">
+        <summary>用响应样例试算</summary>
+        <label>响应内容<textarea id="ruleSample" rows="3" spellcheck="false" placeholder='{"data":{"url":"https://media.example/video.mp4"}}'></textarea></label>
+        <button type="button" id="tryRule">离线试算</button>
+        <output id="ruleResult" aria-live="polite"></output>
+       </details>
+      </div>
+     </details>
+    </div>
+    <label><span id="documentLabel">生成的 JSON</span><textarea id="toolDocument" spellcheck="false" autocapitalize="off" rows="7" readonly></textarea></label>
+    <section id="trialBox">
+     <div class="flex"><strong id="trialTitle">播放验证</strong><button id="retryTrial" hidden>重试</button></div>
+     <small id="analysisLabel" hidden></small>
+     <small id="trialStatus" role="status">从拾映片库选一部正片，有声试播通过后即可添加。</small>
+     <video id="trialVideo" controls playsinline disablepictureinpicture hidden></video>
+     <button id="resumeTrial" hidden>点击开始试播</button>
+    </section>
+   </div>
+   <div class="actions">
+    <small id="toolError" role="alert" hidden></small>
+    <button id="cancelTool">返回</button><button id="chooseFilm" disabled>选片验证</button><button id="submitStation" class="primary" disabled>一键添加</button>
+   </div>
+  </dialog>
   <div id="customList"></div>
  </section>
  <section class="settings-group" id="portable" hidden>
@@ -231,5 +257,5 @@
 </div>
 </dialog>
 <div id="toast" hidden></div>
-<script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolverRules.js"></script><script src="resolverPost.js"></script><script src="resolverPlugins.js"></script><script src="stationFiles.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
+<script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolverRules.js"></script><script src="resolverPost.js"></script><script src="resolverPlugins.js"></script><script src="stationFiles.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="stationAnalysis.js"></script><script src="stationTrial.js"></script><script src="stationTool.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
 </body></html>

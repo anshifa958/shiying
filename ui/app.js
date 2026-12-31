@@ -176,7 +176,29 @@ function browse(url,m='browse'){
  if(!http(url))return toast('请输入有效的网页地址')
  stop();lastURL=url;webSite=Math.max(0,videoSite(url));view(m);send('navigate',url)
 }
-let opening=0
+let opening=0,pickingFilm=null
+function chooseTrialFilm(station,done){
+ ++opening
+ pickingFilm=done
+ $('pickerHint').textContent='仅用「'+station.name+'」试播，可搜索片名'
+ $('filmPicker').hidden=false
+ $('stationTool').close()
+ $('panel').close()
+ home()
+}
+function finishFilmPicker(film){
+ if(!pickingFilm)return
+ ++opening
+ const done=pickingFilm
+ pickingFilm=null
+ $('filmPicker').hidden=true
+ if(mode==='browse')home()
+ $('panel').showModal()
+ $('stationTool').showModal()
+ layout()
+ done(film)
+}
+$('leavePicker').onclick=()=>finishFilmPicker()
 async function open(url){
  const token=++opening
  const item=rows.find(v=>v.url===url)
@@ -194,6 +216,10 @@ async function open(url){
 }
 function start(url,record){
  ++opening
+ if(pickingFilm){
+  const item=rows.find(v=>v.url===url||v.playUrl===url||official(v.url)===url)
+  return finishFilmPicker({url,title:record?.name||item?.title||'',ep:record?.episode||1})
+ }
  if(mode!=='player')backURL=mode==='browse'?lastURL:''
  source=url;data={};series=[];selected=0;stationCache=new Map();requestedEpisode=null
  const item=rows.find(v=>v.url===url||v.playUrl===url)
@@ -212,9 +238,14 @@ window.visited=url=>{
 }
 window.back=()=>{
  if(watchHistory.back())return
+ if($('stationTool').open){
+  if(!$('stationTool').inert)$('stationTool').close()
+  return
+ }
  if($('panel').open)return $('panel').close()
  if(casting?.back())return
  if(playerUI.closeMenu())return
+ if(pickingFilm&&mode==='start'&&!term)return finishFilmPicker()
  if(mode==='start')return term?returnToFeed():send('exit')
  if(mode==='browse')return home()
  if(backURL){ignored=official(backURL);browse(backURL)}
@@ -356,7 +387,7 @@ if(typeof ResizeObserver==='function'){
  const observer=new ResizeObserver(()=>mode==='browse'?layout():measureHeader())
  for(const id of ['bar','platforms','webTools'])observer.observe($(id))
 }
-window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')&&(mode!=='start'||term)&&!document.fullscreenElement)window.back()})
+window.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented&&!document.querySelector('dialog[open]')&&(mode!=='start'||term||pickingFilm)&&!document.fullscreenElement)window.back()})
 view('start')
 if(casting)send('castReady')
 load()

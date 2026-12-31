@@ -12,6 +12,34 @@ const stationDecoders=new Map([
  ['resourceId',readResourceId],['resourceList',readResourceList],['smartPage',readSmartPage],
  ['media',value=>value]
 ])
+const customTypes=['json','auto','probe','rule','lx','937','smart','html','resource']
+function customStation(s){
+ const type=s.kind||s.type
+ if(!customTypes.includes(type))throw Error('不支持此解析类型，请检查 type 字段。')
+ if(type==='rule')checkRule(s.rule,s.prefix)
+ return {name:s.name.trim(),prefix:s.prefix,type,...(type==='rule'?{rule:s.rule}:{})}
+}
+function checkStationAddress(prefix){
+ if(typeof prefix!=='string'||!/^https:\/\/[^/?#\\]+/i.test(prefix)||/[\s#\\]/.test(prefix)||
+    /^https:\/\/[^/?]*[{}]/i.test(prefix)||!stationKey(prefix))
+  throw Error('请输入固定域名的 HTTPS 地址，不能包含空格或片段。')
+}
+// Validate pasted documents before assigning a local file ID. Keep legacy disk loading independent.
+function parseStationDocument(text){
+ let s
+ try{s=JSON.parse(text.trim())}catch{throw Error('JSON 格式有误，请检查引号和逗号。')}
+ if(!s||typeof s!=='object'||Array.isArray(s))throw Error('请粘贴一个站点的 JSON 对象。')
+ if(typeof s.name!=='string'||!s.name.trim())throw Error('请填写站点名称 name。')
+ checkStationAddress(s.prefix)
+ if(s.kind!==undefined&&s.type!==undefined&&s.kind!==s.type)throw Error('kind 与 type 不一致。')
+ const item=customStation(s)
+ if(item.type!=='rule'){
+  if(s.rule!==undefined)throw Error('包含 rule 的站点请使用 type 为 rule。')
+  if(/[{}]/.test(item.prefix.replace('{url}','')))throw Error('此类型只支持一个 {url} 占位符。')
+ }
+ if(new TextEncoder().encode(stationText(item)).length>262144)throw Error('站点 JSON 不能超过 256 KiB。')
+ return item
+}
 function readStationFiles(files,builtin){
  const result=[],keys=new Set()
  for(const file of files){
@@ -21,8 +49,8 @@ function readStationFiles(files,builtin){
    const key=stationKey(s.prefix)
    if(!key||typeof s.name!=='string'||!s.name.trim()||keys.has(key))throw Error('无效或重复的站点')
    const kind=s.kind||s.type
-   if(kind==='rule')checkRule(s.rule,s.prefix)
    if(builtin){
+    if(kind==='rule')checkRule(s.rule,s.prefix)
     if(!resolverPlugins.has(kind))throw Error('未知请求流程')
     const after={},before={}
     for(const [step,decoder] of Object.entries(s.after||{})){
@@ -35,8 +63,7 @@ function readStationFiles(files,builtin){
     }
     result.push({name:s.name,prefix:s.prefix,kind,after,before,rule:s.rule})
    }else{
-    if(!['json','auto','rule'].includes(kind))throw Error('未知自定义类型')
-    result.push({id:file.id,name:s.name,prefix:s.prefix,type:kind,...(kind==='rule'?{rule:s.rule}:{})})
+    result.push({id:file.id,...customStation(s)})
    }
    keys.add(key)
   }catch{stationWarnings.push(file.id+'.json')}

@@ -4,46 +4,8 @@ function bindStationSettings(){
   $('stationFilesWarning').textContent='已忽略无效配置文件 '+stationWarnings.join('、')
  }
  const panel=$('panel'),select=$('presets'),editor=$('stationEditor')
- const name=$('stationName'),prefix=$('prefix'),type=$('type'),error=$('stationError')
- const asDefault=$('asDefault'),add=$('addStation')
+ const doc=$('stationDocument'),error=$('stationError'),status=$('stationStatus')
  const limit=$('probeLimit')
- const rules=$('stationRule'),sampleText=$('ruleSample'),result=$('ruleResult')
- const after=$('stationAfter'),body=$('stationBody')
- for(const [key,entry] of sharedResponses)after.add(new Option(entry.label,key))
- after.add(new Option('自定义 · 仅本站','custom'))
- let lastShared
- function updateRuleEditor(){
-  $('ruleEditor').hidden=type.value==='auto'
-  $('prefixHint').hidden=type.value==='post'
-  $('bodyEditor').hidden=type.value!=='post'
-  $('customAfter').hidden=after.value!=='custom'
-  result.textContent=''
- }
- type.onchange=updateRuleEditor
- after.onchange=()=>{
-  if(after.value!=='custom')lastShared=after.value
-  else if(!rules.value)rules.value=JSON.stringify(sharedResponses.get(lastShared).template,null,2)
-  updateRuleEditor()
- }
- function readRule(){
-  function parse(input,label){
-   try{return JSON.parse(input.value)}catch{throw Error('规则中的'+label+'不是有效的 JSON')}
-  }
-  const rule={version:1,method:type.value==='post'?'POST':'GET'}
-  if(rule.method==='POST')rule.body=parse(body,'请求体')
-  rule.after=after.value==='custom'?parse(rules,'后处理'):after.value
-  if(after.value==='custom'&&typeof rule.after==='string')throw Error('规则需要 JSON 对象')
-  return checkRule(rule,prefix.value.trim())
- }
- $('tryRule').onclick=()=>{
-  try{
-   const rule=readRule()
-   const {url}=ruleRequest(rule,prefix.value.trim(),{url:sample,title:'示例',ep:1})
-   const response=responseFor(rule).format==='text'?sampleText.value:JSON.parse(sampleText.value)
-   const reply=parseRuleResponse(rule,response,url)
-   result.textContent=normalizeResolution(reply,url,{}).stream
-  }catch(e){result.textContent=e instanceof SyntaxError?'样例不是有效的 JSON':e.message}
- }
  for(const n of probeLimits)limit.add(new Option(String(n),n))
  let draft,chosen,editing,removed
  function explainMode(){
@@ -54,8 +16,7 @@ function bindStationSettings(){
   const active=!editor.hidden
   $('stationHint').hidden=active||draft.length>0
   $('stationCount').textContent=draft.length
-  $('addText').textContent=active?'继续添加':'添加'
-  $('discardStation').textContent=editing?'取消编辑':'取消添加'
+  $('openStationTool').hidden=active
   for(const [i,row] of Array.from($('customList').children).entries()){
    row.hidden=draft[i]===editing
    row.querySelector('.default-badge').hidden=draft[i].prefix!==chosen
@@ -91,8 +52,9 @@ function bindStationSettings(){
    title.append(el('strong',entry.name),el('span','默认','default-badge'))
    info.append(title,el('small',http(entry.prefix).host))
    const edit=el('button','编辑'),remove=el('button','删除')
-   edit.onclick=()=>{if(commit())begin(entry,false)}
+   edit.onclick=()=>{if(commit())begin(entry)}
    remove.onclick=()=>{
+    status.textContent=''
     draft=draft.filter(item=>item!==entry)
     render()
    }
@@ -107,108 +69,72 @@ function bindStationSettings(){
   }
   if(builtins.children.length)select.append(builtins)
   if(draft.length)select.append(custom)
-  select.append(new Option('＋ 添加自定义站','add'))
   select.value=chosen
   updateEditor()
  }
- function begin(entry,preferDefault){
+ function begin(entry){
   editing=entry
-  asDefault.checked=preferDefault||entry?.prefix===chosen
-  $('stationTransfer').open=false
-  $('stationDocument').value=''
-  $('stationFileName').textContent=entry?.id?entry.id+'.json':'保存后生成独立文件'
-  fillStation(entry)
+  status.textContent=''
+  doc.value=stationText(entry)
+  $('stationFileName').textContent=entry.id?entry.id+'.json':''
   editor.hidden=false
   updateEditor()
-  name.focus({preventScroll:true})
+  doc.focus({preventScroll:true})
   $('customHeading').scrollIntoView({block:'start'})
  }
- function fillStation(entry){
-  name.value=entry?.name||''
-  prefix.value=entry?.prefix||''
-  const rule=entry?.rule
-  type.value=entry?.type==='auto'?'auto':rule?.method==='POST'?'post':'json'
-  body.value=JSON.stringify(rule?.body||{url:'{url}'},null,2)
-  const custom=rule&&typeof rule.after==='object'
-  lastShared=sharedResponses.has(rule?.after)?rule.after:'json'
-  after.value=custom?'custom':lastShared
-  rules.value=custom?JSON.stringify(rule.after,null,2):''
-  sampleText.value=result.textContent=''
-  $('rulePreview').open=false
-  updateRuleEditor()
- }
- $('readStation').onclick=()=>{
-  const doc=$('stationDocument')
-  const count=stationWarnings.length
-  const [entry]=readStationFiles([{id:'import',text:doc.value}],false)
-  stationWarnings.length=count
-  if(!entry)return invalid('请粘贴单个有效的自定义站 JSON。',doc)
-  fillStation(entry)
-  error.hidden=true
-  name.focus()
- }
- $('writeStation').onclick=()=>{
-  const url=prefix.value.trim(),doc=$('stationDocument')
-  if(!stationKey(url))return invalid('请先填写 HTTPS 接口地址。',prefix)
-  try{
-   const item=stationForm(name.value.trim()||http(url).hostname,url)
-   doc.value=stationText(item)
-   doc.focus();doc.select();error.hidden=true
-  }catch(e){invalid(e.message,prefix)}
- }
  function finish(){
-  editor.hidden=true
-  error.hidden=true
+  editor.hidden=error.hidden=true
+  doc.value=''
   editing=null
  }
- function invalid(message,field){
-  error.textContent=message
-  error.hidden=false
-  field.focus()
-  error.scrollIntoView({block:'nearest'})
-  return false
+ function validate(item,except=null){
+  const key=stationKey(item.prefix)
+  // A one-click addition must also be unique against changes still pending in Settings.
+  const others=draft.filter(c=>c!==except)
+  if(!except)others.push(...config.custom)
+  if(directPrefix(item.prefix)!==item.prefix||presets.some(p=>stationKey(p)===key)||
+     others.some(c=>stationKey(c.prefix)===key))
+   throw Error('这个接口已存在或已停用，请更换地址。')
+  if(others.some(c=>c.name===item.name)||sources.some(s=>s.name.split(' ·')[0]===item.name))
+   throw Error('站点名称已使用，请换一个名称。')
  }
  function commit(){
-  if(editor.hidden)return true
-  const url=prefix.value.trim(),key=stationKey(url)
-  if(!key||/\s/.test(url)||http(url).hash)return invalid('请输入有效的 HTTPS 解析接口，不要包含空格或片段。',prefix)
-  if(directPrefix(url)!==url||presets.some(p=>stationKey(p)===key)||
-     draft.some(item=>item!==editing&&stationKey(item.prefix)===key))
-   return invalid('这个接口已存在或已停用，请更换地址。',prefix)
-  const label=name.value.trim()||http(url).hostname
-  if(draft.some(item=>item!==editing&&item.name===label)||sources.some(({name})=>name.split(' ·')[0]===label))
-   return invalid('站点名称已使用，请换一个名称。',name)
+  if(!editing)return true
   let item
-  try{item=stationForm(label,url)}
-  catch(e){return invalid(e.message,/请求体/.test(e.message)?body:after.value==='custom'?rules:prefix)}
-  if(asDefault.checked)chosen=url
-  else if(chosen===editing?.prefix)chosen=''
-  if(editing)draft[draft.indexOf(editing)]=item
-  else draft.push(item)
+  try{
+   item=parseStationDocument(doc.value)
+   validate(item,editing)
+  }catch(e){
+   error.textContent=e.message
+   error.hidden=false
+   doc.focus()
+   error.scrollIntoView({block:'nearest'})
+   return false
+  }
+  if(editing.id)item.id=editing.id
+  if(chosen===editing.prefix)chosen=item.prefix
+  draft[draft.indexOf(editing)]=item
   finish()
   render()
   return true
  }
- function stationForm(label,url){
-  const item={...(editing?.id?{id:editing.id}:{}),name:label,prefix:url,type:type.value}
-  if(item.type!=='auto'){
-   const rule=readRule()
-   if(rule.method==='POST'||rule.after!=='json'||/\{(title|episode)\}/.test(url)||url.split('{url}').length>2){
-    item.type='rule'
-    item.rule=rule
-   }
-  }
-  return item
- }
  select.onchange=()=>{
-  if(select.value==='add'){select.value=chosen;if(commit())begin(null,true);return}
   chosen=select.value
-  asDefault.checked=editing?.prefix===chosen
   updateEditor()
  }
- add.onclick=()=>{if(commit())begin(null,false)}
- $('discardStation').onclick=()=>{finish();updateEditor();add.focus()}
- editor.oninput=()=>{error.hidden=true;result.textContent=''}
+ $('discardStation').onclick=()=>{finish();updateEditor();$('openStationTool').focus()}
+ doc.oninput=()=>{error.hidden=true}
+ // Save only this new file. Cancelling Settings must not undo it or commit other drafts.
+ bindStationTool(validate,async item=>{
+  const custom=[...config.custom,item]
+  const prefix=availablePrefix(config.prefix,new Set(config.removed),custom)
+  const next={...config,custom,prefix,type:custom.find(c=>c.prefix===prefix)?.type||'auto'}
+  await persist(next)
+  draft.push(item)
+  render()
+  status.textContent='已添加并保存「'+item.name+'」'
+  status.scrollIntoView({block:'nearest'})
+ })
  $('reset').onclick=()=>{
   finish()
   chosen=initial
@@ -218,21 +144,25 @@ function bindStationSettings(){
   render()
  }
  $('closeSettings').onclick=$('cancel').onclick=()=>panel.close()
- panel.onclose=()=>{sampleText.value=result.textContent='';layout()}
+ panel.onclose=()=>{finish();layout()}
  $('save').onclick=async()=>{
   if(!commit())return
   const next={prefix:chosen,removed:presets.filter(p=>removed.has(p)),type:draft.find(c=>c.prefix===chosen)?.type||'auto',
    parallel:$('parallel').checked,probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
   panel.inert=true
-  try{await saveStationConfig(next)}
-  catch{return alert('保存失败，请检查站点文件夹权限和可用空间。')}
+  try{await persist(next)}
+  catch(e){return alert(e.message)}
   finally{panel.inert=false}
+  panel.close()
+ }
+ async function persist(next){
+  try{await saveStationConfig(next)}
+  catch{throw Error('保存失败，请检查站点文件夹权限和可用空间。')}
   const stationsChanged=next.prefix!==config.prefix||next.parallel!==config.parallel||
    JSON.stringify(next.removed)!==JSON.stringify(config.removed)||
    JSON.stringify(next.custom)!==JSON.stringify(config.custom)
   const previous=config
   config=next
-  panel.close()
   if(source&&mode==='player'){
    if(stationsChanged){
     const enabled=new Set(stationConfig().map(s=>s.prefix))
@@ -247,6 +177,8 @@ function bindStationSettings(){
   }
  }
  function openSettings(){
+  if(pickingFilm)return finishFilmPicker()
+  status.textContent=''
   draft=JSON.parse(JSON.stringify(config.custom))
   removed=new Set(config.removed)
   $('presetManager').open=false

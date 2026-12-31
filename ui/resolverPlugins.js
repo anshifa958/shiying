@@ -27,16 +27,18 @@ function stationSteps(station,ctx,line){
 }
 async function resourceSearch({station,ctx,prior,decode,sendStep}){
  const {title:name,ep}=ctx
- if(!name)throw Error('无损云需要片名，请从推荐卡片进入')
+ if(!name)throw Error('本站需要片名，请从推荐卡片进入')
  let entries=!ctx.retest&&prior.state?.resourceName===name?prior.episode_options:null
  if(!entries){
   const j=await sendStep('search',station.prefix+encodeURIComponent(name))
   const id=decode('search',j,readResourceId)
-  const details=await sendStep('detail','https://api.wsyzy.net/api.php/provide/vod/?ac=detail&ids='+encodeURIComponent(id))
+  const base=http(station.prefix).hostname==='wsyzy.cc'?'https://api.wsyzy.net':station.prefix
+  const detail=new URL('/api.php/provide/vod/?ac=detail&ids='+encodeURIComponent(id),base)
+  const details=await sendStep('detail',detail.href)
   entries=decode('detail',details,readResourceList)
  }
  const item=entries[ep-1]
- if(!item)throw Error('无损云没有该集')
+ if(!item)throw Error('本站没有该集')
  return {d:{playback_title:name+' '+item.label,stream_url:item.url,episode_options:entries,selected_episode:ep},state:{resourceName:name}}
 }
 async function smartRequest({station,ctx,decode,sendStep}){
@@ -91,6 +93,9 @@ const resolverPlugins=new Map([
  ['lx',{resolve:args=>lxRequest(args)}],
  ['resource',{episodes:true,resolve:resourceSearch}],
  ['smart',{resolve:smartRequest}],
+ ['html',{async resolve({page,sendStep}){
+  return {d:readSmartPage(await sendStep('page',page,null,true))}
+ }}],
  ['probe',{browser:true,async resolve({page,ctx,decode,prepare}){
   if(!official(ctx.url))throw Error('需要官网播放地址')
   return {d:decode('media',await readMediaPage(prepare('media',page).url,ctx.signal))}

@@ -1,0 +1,95 @@
+// Match known protocols by host AND path. Never run code from a response or copy its values into a rule.
+const stationLabels={
+ json:'通用 JSON',probe:'网页播放器',lx:'LX 两步解析','937':'937 多线路',
+ smart:'智能播放器',html:'网页直链',resource:'按片名检索资源'
+}
+function knownStationType(prefix){
+ const url=http(prefix)
+ const match=sources.find(s=>{
+  const preset=http(s.prefix)
+  return preset.origin===url.origin&&preset.pathname===url.pathname&&stationLabels[s.kind]
+ })
+ if(match)return match.kind
+ if(/\/ajax\/suggest\/?$/i.test(url.pathname)&&/[?&]wd=$/i.test(prefix))return 'resource'
+ return customKind({type:'auto',prefix})
+}
+function inferResponse(item,raw,base){
+ const text=raw.trim()
+ if(!text)throw Error('解析站返回空内容，请检查接口地址')
+ const asType=type=>{
+  if(item.rule)throw Error('此网页流程只支持 {url}，请检查接口地址。')
+  return {item:{...item,type},label:stationLabels[type]}
+ }
+ const mapped=(after,label)=>({
+  item:{...item,type:'rule',rule:{version:1,method:'GET',after}},label
+ })
+ if(text.startsWith('<')||/^\s*(?:let|var|const)\s+raw\s*=/.test(text)){
+  if(/data-player-page=/i.test(text)&&/data-video=/i.test(text))return asType('lx')
+  if(/\/?api\.php\b/i.test(text)&&/\b(?:line_ticket|action=resolve)\b/i.test(text))return asType('937')
+  if(smartMedia(text))return asType('html')
+  if(/(?:src|href)\s*=\s*["']\/jx\/\?url=/i.test(text))return asType('smart')
+  return asType('probe')
+ }
+ let data,format='json'
+ try{data=JSON.parse(text)}catch{data=text;format='text'}
+ if(data?.line_ticket&&Array.isArray(data.lines)&&/\/api\.php$/i.test(http(base).pathname))return asType('937')
+ // Look at a bounded number of paths. Prefer actual media over thumbnails, links and metadata.
+ const found=[]
+ let budget=600
+ function visit(value,path,depth){
+  if(--budget<0||depth>9)return
+  if(value&&typeof value==='object'){
+   for(const key of Object.keys(value)){
+    if(budget<=0)break
+    if(/^[\w-]+$/.test(key))visit(value[key],path?path+'.'+key:key,depth+1)
+   }
+   return
+  }
+  if(typeof value!=='string'||!value||value.length>16384)return
+  const field=path||'$'
+  const common=sharedResponses.get('json').template.stream.includes(field)
+  const likely=common||!path||/(?:url|src|stream|play|video|media|link|file|m3u8|source)/i.test(field)
+  const variants=[[],['decodeURIComponent'],['base64'],['base64','decodeURIComponent'],['decodeURIComponent','base64']]
+  for(const transforms of variants){
+   let link=value.trim()
+   try{
+    for(const op of transforms)link=ruleTransforms.get(op)(link)
+   }catch{continue}
+   if(!/^(?:https:\/\/|\/|\.\.?\/)/i.test(link)||/[\s\\]/.test(link))continue
+   let url
+   try{url=http(new URL(link,base).href)}catch{continue}
+   if(url?.protocol!=='https:'||official(url.href)||/\.(?:webp|jpe?g|png|gif|svg|html?)$/i.test(url.pathname))continue
+   const mediaPath=/\.(?:m3u8|mp4|webm|m4v|mov)$/i.test(url.pathname)
+   if(!mediaPath&&!likely)continue
+   const score=(mediaPath?100:0)+(common?20:0)+(likely?10:0)-depth
+   found.push({field,transforms,score,url:url.href})
+   break
+  }
+ }
+ visit(data,'',0)
+ const best=found.sort((a,b)=>b.score-a.score)[0]
+ if(!best)throw Error('未识别到视频直链或已知协议，请换片或手动选择解析方式')
+ const {field,transforms}=best
+ if(format==='json'&&!transforms.length&&media(data,base)===best.url)
+  return {item,label:'通用 JSON · '+field}
+ if(format==='text'&&!transforms.length)return mapped('text','纯文本直链')
+ if(field==='data.url'&&transforms.join()==='base64')return mapped('encoded','data.url · Base64')
+ const spec={stream:field,transforms:['trim',...transforms]}
+ if(format==='text')spec.format='text'
+ return mapped(spec,[field,...transforms].join(' · '))
+}
+
+async function analyzeStation(item,film,signal){
+ if(item.type!=='json'&&item.type!=='rule')return {item,label:stationLabels[item.type]}
+ const page=item.rule?ruleRequest(item.rule,item.prefix,film).url:join(item.prefix,film.url)
+ const local=new AbortController()
+ const abort=()=>local.abort()
+ signal.addEventListener('abort',abort,{once:true})
+ try{
+  const raw=await limited(signal,16000,()=>request(page,null,true,local.signal))
+  return inferResponse(item,raw,page)
+ }finally{
+  signal.removeEventListener('abort',abort)
+  local.abort()
+ }
+}

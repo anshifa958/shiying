@@ -1,7 +1,7 @@
 """Offline upgrade, migration and file ownership test with the native file bridge mocked."""
 import json
 from playwright.sync_api import sync_playwright
-from station_fixture import builtins
+from station_fixture import builtins,simulate_trial
 from pathlib import Path
 
 with sync_playwright() as pw:
@@ -51,7 +51,9 @@ with sync_playwright() as pw:
  assert p.evaluate("!stationConfig().some(s=>s.prefix===initial)&&stationWarnings.includes('broken.json')")
  p.click('#settings')
  p.locator('.custom-row').first.get_by_text('编辑').click()
- p.fill('#stationName','A-new')
+ entry=json.loads(p.input_value('#stationDocument'))
+ entry.update(name='A-new',id='untrusted')
+ p.fill('#stationDocument',json.dumps(entry))
  p.click('#save')
  assert p.evaluate("ops[0].put.map(s=>s.id)")==[ids[0]]
  assert p.evaluate("ops[0].remove.length===0")
@@ -64,6 +66,27 @@ with sync_playwright() as pw:
  assert p.evaluate("ops[0].put.length===0")
  p.reload()
  assert p.evaluate("config.custom.length===1&&Object.keys(files).length===1")
+ p.click('#settings')
+ p.uncheck('#parallel')
+ p.locator('.custom-row').first.get_by_text('删除').click()
+ p.click('#openStationTool')
+ p.fill('#prefix','https://a.example/?url=')
+ assert p.is_disabled('#submitStation')
+ p.fill('#prefix','https://newfile.example/path')
+ simulate_trial(p)
+ p.evaluate("localStorage.failSave='1'")
+ p.click('#submitStation')
+ p.wait_for_selector('#toolError')
+ assert p.evaluate("config.custom.length===1&&Object.keys(files).length===1")
+ p.evaluate("localStorage.failSave='0'")
+ p.click('#submitStation')
+ p.wait_for_selector('#stationTool',state='hidden')
+ assert p.evaluate("ops.at(-1).put.length===1 && !ops.at(-1).remove.length && config.parallel")
+ assert not p.is_checked('#parallel') and p.locator('.custom-row').count()==1
+ p.click('#cancel')
+ p.reload()
+ assert p.evaluate("config.custom.length===2&&Object.keys(files).length===2&&config.parallel")
+ assert p.evaluate("config.custom.at(-1).name==='newfile.example'")
  p.evaluate("localStorage.clear();localStorage.failSave='1'")
  p.reload()
  p.wait_for_function("!$('settings').disabled")

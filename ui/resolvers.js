@@ -29,7 +29,7 @@ function loadStations(saved){
   if(!key||used.has(key)||directPrefix(entry.prefix)!==entry.prefix)return
   used.add(key)
   custom.push({...(entry.id?{id:entry.id}:{}),prefix:entry.prefix,name:entry.name?.trim()||http(entry.prefix).hostname,
-   type:['auto','rule'].includes(entry.type)?entry.type:'json',
+   type:customTypes.includes(entry.type)?entry.type:'json',
    ...(entry.type==='rule'?{rule:entry.rule}:{})})
  }
  if(Array.isArray(saved.custom))saved.custom.forEach(add)

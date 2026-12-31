@@ -1,5 +1,5 @@
 function smartMedia(html){
- const raw=html.match(/\bvar\s+raw\s*=\s*["']([^"']+)["']/)?.[1]
+ const raw=html.match(/\b(?:var|let|const)\s+raw\s*=\s*["']([^"']+)["']/)?.[1]
  if(!raw)return ''
  try{
   const u=http(raw.startsWith('https://')?raw:atob(raw))
@@ -15,7 +15,7 @@ function resourceEpisodes(text){
 
 function readResourceId(j,{title}){
  const match=(j.list||[]).find(x=>x.name?.trim()===title&&/^\d+$/.test(x.id))
- if(!match)throw Error('无损云未找到同名影片')
+ if(!match)throw Error('本站未找到同名影片')
  return match.id
 }
 function readResourceList(details,{title}){
