@@ -20,7 +20,13 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
     p.wait_for_timeout(50)
    raise AssertionError((errors,p.inner_text('#trialStatus'),expr))
   p.on('pageerror',lambda e:errors.append(str(e)))
+  videos=[]
   def route(r):
+   if r.request.url.startswith('https://media.test/'):
+    videos.append(r.request.url)
+    if not r.request.url.endswith('fixture.mp4'):
+     r.fulfill(status=404,body='missing')
+     return
    if r.request.url=='https://media.test/fixture.mp4':
     r.fulfill(path=clip,content_type='video/mp4')
     return
@@ -34,7 +40,10 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
    const m=JSON.parse(s)
    calls.push(m)
    if(m.cmd!=='request'||!m.url.startsWith('https://trial.example/')||window.hold)return
-   const answer=window.failTrial?{}:{payload:{items:[{play:btoa('https://media.test/fixture.mp4')}]}}
+   const answer=window.failTrial?{}:{
+    url:'https://media.test/missing.mp4',
+    payload:{items:[{play:btoa(window.noVideo?'https://media.test/second.mp4':'https://media.test/fixture.mp4')},
+                    {play:'https://media.test/unused.mp4'}]}}
    queueMicrotask(()=>reply(m.id,JSON.stringify(answer)))
   }}""")
   p.goto('https://local.test/index.html')
@@ -49,6 +58,12 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.click('#openStationTool')
   p.fill('#prefix','https://trial.example/api')
   assert p.is_disabled('#submitStation')
+  assert p.is_enabled('#retryTrial') and p.inner_text('#retryTrial')=='自动验证'
+  p.evaluate('window.failTrial=true;calls.length=0')
+  p.click('#retryTrial')
+  p.wait_for_selector('#trialStatus[data-state=error]')
+  assert p.evaluate("calls.filter(m=>m.cmd==='request').map(m=>videoSite(m.url.split('?url=')[1]))")==[0,1,2,3]*3
+  assert not p.input_value('#toolDocument')
   p.click('#chooseFilm')
   assert p.is_visible('#filmPicker') and p.is_visible('#grid .tile')
   p.click('#leavePicker')
@@ -58,19 +73,39 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.evaluate('calls.length=0;window.failTrial=true')
   p.click('#grid .tile')
   p.wait_for_selector('#trialStatus[data-state=error]')
-  assert p.is_disabled('#submitStation') and '直链' in p.inner_text('#trialStatus')
-  assert p.evaluate("calls.filter(x=>x.cmd==='request').map(x=>x.url)")==['https://trial.example/api?url=https://www.iqiyi.com/v_fixture.html']
+  assert p.is_disabled('#submitStation') and '12 部' in p.inner_text('#trialStatus')
+  urls=p.evaluate("calls.filter(x=>x.cmd==='request').map(x=>x.url)")
+  assert len(set(urls))==len(urls)==12 and urls[0]=='https://trial.example/api?url=https://www.iqiyi.com/v_fixture.html'
+  assert p.evaluate("calls.filter(x=>x.cmd==='request').map(x=>videoSite(x.url.split('?url=')[1]))")==[1,0,2,3]*3
+  assert '直链' in p.locator('#trialReasons li').first.text_content()
   p.evaluate('window.failTrial=false;window.hold=true')
   p.click('#retryTrial')
   p.fill('#prefix','https://trial.example/resolve')
   assert p.evaluate("calls.some(x=>x.cmd==='cancelRequest')")
-  p.evaluate('window.hold=false')
+  p.click('#retryTrial')
+  p.click('#stopTrial')
+  assert not p.input_value('#toolDocument') and p.is_disabled('#submitStation')
+  assert p.evaluate("calls.filter(x=>x.cmd==='cancelRequest').length===2")
+  p.evaluate('window.hold=false;window.noVideo=true')
+  p.click('#retryTrial')
+  p.wait_for_selector('#trialStatus[data-state=error]')
+  assert p.is_disabled('#submitStation') and not p.input_value('#toolDocument')
+  assert p.locator('#trialReasons li').count()==36 and p.is_visible('#trialFailures')
+  assert p.evaluate("config.custom.length===0 && !localStorage.getItem('config')")
+  p.evaluate('window.noVideo=false;calls.length=0')
+  videos.clear()
   p.click('#retryTrial')
   until("trialVideo.currentTime>0 && !trialVideo.paused")
   assert p.is_disabled('#submitStation')
+  assert not p.input_value('#toolDocument') and not p.is_visible('#documentBox')
+  assert '2 / 3' in p.inner_text('#analysisLabel')
   assert p.evaluate("trialVideo.controls && !trialVideo.muted && trialVideo.volume===0.35")
   p.wait_for_selector('#trialStatus[data-state=ok]')
   assert p.evaluate("trialVideo.currentTime>=2 && !trialVideo.paused && trialVideo.videoWidth===320")
+  assert p.locator('#trialReasons li').count()==1
+  assert p.evaluate("calls.filter(m=>m.cmd==='request').every(m=>m.url.includes('v_fixture.html'))")
+  assert not any(v.endswith('unused.mp4') for v in videos)
+  assert videos[0].endswith('missing.mp4') and videos[-1].endswith('fixture.mp4')
   rule=json.loads(p.input_value('#toolDocument'))['rule']
   assert rule['after']=={'stream':'payload.items.0.play','transforms':['trim','base64']}
   assert 'media.test' not in p.input_value('#toolDocument')

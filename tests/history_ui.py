@@ -28,7 +28,7 @@ async def main():
      window.rec=()=>JSON.parse(localStorage.getItem('watchHistory.v1')||'[]')
      window.urls=['a','b','c'].map(x=>'https://www.iqiyi.com/v_'+x+'.html')
      rows=urls.map((url,i)=>({url,title:['测试影片','第二部','第三部'][i]}))
-     config.parallel=false
+     config.disabled=presets.slice(1)
      request=async url=>({url:'https://media.invalid/clip.mp4?secret=sample',selected_episode:requestedEpisode??1,episodes_available:[1,2,3]})
      media=()=>clip
     }""",fixture)

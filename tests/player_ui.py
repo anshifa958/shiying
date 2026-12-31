@@ -103,10 +103,15 @@ async def main():
    if not touch:await page.mouse.move(180,125)
    await page.wait_for_timeout(3100)
    assert await L('#exitFull').is_hidden() and await L('#next').is_hidden(),w
+   if touch:assert await page.evaluate("calls.filter(c=>c.cmd==='playerControls').at(-1)?.body===false")
    if touch:await page.touchscreen.tap(165,140)
    else:await page.mouse.move(195,135)
    await page.wait_for_timeout(550)
-   assert await L('#exitFull').is_visible(),w
+   if touch:
+    # Android displays its native exit button instead of the WebView button.
+    assert await L('#exitFull').is_hidden() and await L('#next').is_visible(),w
+    assert await page.evaluate("calls.filter(c=>c.cmd==='playerControls').at(-1)?.body===true")
+   else:assert await L('#exitFull').is_visible(),w
    if touch:
     assert await page.evaluate('!video.paused')
     await swipe('light')
@@ -114,6 +119,7 @@ async def main():
     await page.touchscreen.tap(165,140)
     await page.wait_for_timeout(550)
     assert await L('#exitFull').is_hidden()
+    assert await page.evaluate("calls.filter(c=>c.cmd==='playerControls').at(-1)?.body===false")
     assert await page.evaluate('!video.paused')
     await double_tap()
     await until('video.paused&&!!document.fullscreenElement')
@@ -146,7 +152,10 @@ async def main():
    await until("video.playbackRate===2")
    await click('#togglePlay')
    await until("video.paused")
-   await click('#exitFull')
+   if touch:
+    assert await page.evaluate("calls.filter(c=>c.cmd==='playerControls').at(-1)?.body===true")
+    await page.evaluate("document.exitFullscreen()")
+   else:await click('#exitFull')
    await until("!document.fullscreenElement")
    await page.evaluate("series=series.slice(0,1);selected=0;controls({})")
    assert await L('#prev').is_hidden() and await L('#next').is_hidden() and await L('#pick').is_hidden() and await L('#autoNext').is_hidden()

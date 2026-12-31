@@ -34,7 +34,7 @@ function player(){
   }
  })
  vm.runInContext(code+`
-  config.prefix=initial
+  config.disabled=presets.filter(p=>p!==initial)
   var lastRoute={prefix:initial,id:''}
   stationCache.set(initial,{selected:{contentId:'series'}})
   probeMedia=async(url,signal,metadataOnly)=>({duration:metadataOnly?600:0})

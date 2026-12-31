@@ -248,8 +248,20 @@ class App : Form {
  class Command {public string cmd{get;set;} public string url{get;set;} public string body{get;set;} public int id{get;set;}}
  readonly Dictionary<int,CancellationTokenSource> requests=new Dictionary<int,CancellationTokenSource>();
  async Task<string> Fetch(Command m,System.Threading.CancellationToken token){
-  if(!Valid(m.url)||new Uri(m.url).Scheme!="https")throw new Exception("仅支持 HTTPS");
+  if(!Valid(m.url))throw new Exception("地址无效");
   var u=new Uri(m.url);
+  if(u.Scheme!="https"){
+   const string raw="/https://raw.githubusercontent.com/";
+   if(m.cmd!="githubRequest"||!String.IsNullOrEmpty(m.body)||!m.url.StartsWith("http://"+u.Authority+raw,StringComparison.Ordinal)||
+      m.url.Contains("/../")||!System.Text.RegularExpressions.Regex.IsMatch(m.url.Substring(("http://"+u.Authority+raw).Length),
+       @"(?i)\A[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]*(?:README|\.(json|txt|md))\z"))
+    throw new Exception("仅支持 HTTPS");
+   switch(u.Authority){
+    case "138.2.69.119:30001":case "158.101.152.90:8123":case "140.238.33.157:3000":
+    case "152.67.215.57:8081":case "140.238.17.136:9980":break;
+    default:throw new Exception("未知加速线路");
+   }
+  }
   using(var req=new HttpRequestMessage(String.IsNullOrEmpty(m.body)?HttpMethod.Get:HttpMethod.Post,u)){
    var origin=u.GetLeftPart(UriPartial.Authority);
    if(u.Host=="pbaccess.video.qq.com")origin="https://v.qq.com";
@@ -261,6 +273,7 @@ class App : Form {
     req.Content=new StringContent(m.body,Encoding.UTF8,"application/json");
    }
    using(var res=await http.SendAsync(req,token)){
+    if(m.cmd=="githubRequest")res.EnsureSuccessStatusCode();
     if(u.Host=="v.youku.com"&&u.AbsolutePath=="/video"&&res.Headers.Location!=null)
      return new Uri(u,res.Headers.Location).AbsoluteUri;
     var text=Encoding.UTF8.GetString(await res.Content.ReadAsByteArrayAsync());
@@ -309,6 +322,7 @@ class App : Form {
     CancellationTokenSource pending;
     if(requests.TryGetValue(m.id,out pending))pending.Cancel();
     break;
+   case "githubRequest":
    case "request":
     using(var request=new CancellationTokenSource()){
      requests[m.id]=request;
@@ -348,7 +362,7 @@ async Task Smoke(){
    foreach(string key in selection.Split(',')){
     var src=key[0]=='q'?"sample":"'https://www.iqiyi.com/v_xkt6z3z798.html'";
     var lineIndex=int.Parse(key.Substring(1));
-    await js("stop();mediaSeen=[];series=[];selected=0;requestedEpisode=null;source="+src+";nameHint=source===sample?'漫长的季节':'狂飙';data={};stationCache=new Map();config.parallel="+(lineIndex<0?"true":"false")+";config.prefix=presets["+Math.Max(0,lineIndex)+"];resolveVideo();void 0");
+    await js("stop();mediaSeen=[];series=[];selected=0;requestedEpisode=null;source="+src+";nameHint=source===sample?'漫长的季节':'狂飙';data={};stationCache=new Map();config.disabled="+(lineIndex<0?"[]":"presets.filter((p,i)=>i!=="+lineIndex+")")+";resolveVideo();void 0");
     for(int i=0;i<(lineIndex<0?165:90);i++){
      await Task.Delay(500);
      if(lineIndex<0&&await js("$('progress').textContent.includes('检测完成')")!="true")continue;
@@ -363,7 +377,7 @@ async Task Smoke(){
    var log=Path.Combine(folder,"display.log");
    File.WriteAllText(log,Screen.FromControl(this).Bounds+" work="+Screen.FromControl(this).WorkingArea+Environment.NewLine);
    await js(@"window.sent=[];window.originalSend=send;send=(cmd,url,...rest)=>{if(cmd==='request'){sent.push(new URL(url).hostname);return}originalSend(cmd,url,...rest)};
-    config.parallel=true;rows=[{title:'测试',url:'https://www.iqiyi.com/v_sample.html'}];start(rows[0].url)");
+    config.disabled=[];rows=[{title:'测试',url:'https://www.iqiyi.com/v_sample.html'}];start(rows[0].url)");
    await Task.Delay(250);
    File.AppendAllText(log,await js("[sent.length,new Set(sent).size,$('progress').textContent]")+Environment.NewLine);
    await js(@"stop();send=originalSend;const testVideo=$('video'),board=document.createElement('canvas');

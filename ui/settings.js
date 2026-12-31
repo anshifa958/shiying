@@ -3,73 +3,61 @@ function bindStationSettings(){
   $('stationFilesWarning').hidden=false
   $('stationFilesWarning').textContent='已忽略无效配置文件 '+stationWarnings.join('、')
  }
- const panel=$('panel'),select=$('presets'),editor=$('stationEditor')
+ const panel=$('panel'),editor=$('stationEditor')
  const doc=$('stationDocument'),error=$('stationError'),status=$('stationStatus')
  const limit=$('probeLimit')
  for(const n of probeLimits)limit.add(new Option(String(n),n))
- let draft,chosen,editing,removed
- function explainMode(){
-  $('parallelHint').textContent=$('parallel').checked?'向预置站和自定义站同时发送片名或播放页链接':'仅向默认解析站发送片名或播放页链接'
- }
- $('parallel').onchange=explainMode
+ let draft,editing,removed,disabled
  function updateEditor(){
   const active=!editor.hidden
-  $('stationHint').hidden=active||draft.length>0
-  $('stationCount').textContent=draft.length
+  $('stationHint').hidden=active
   $('openStationTool').hidden=active
-  for(const [i,row] of Array.from($('customList').children).entries()){
-   row.hidden=draft[i]===editing
-   row.querySelector('.default-badge').hidden=draft[i].prefix!==chosen
+  for(const row of $('customList').children){
+   row.hidden=row.dataset.prefix===editing?.prefix
   }
  }
  function render(){
-  explainMode()
-  const builtins=el('optgroup'),custom=el('optgroup')
-  builtins.label='预置站'
-  custom.label='自定义站'
-  chosen=availablePrefix(chosen,removed,draft)
-  $('builtinCount').textContent=(presets.length-removed.size)+' / '+presets.length
-  $('builtinList').replaceChildren(...sources.map(({name:label,prefix:url})=>{
-   const deleted=removed.has(url),host=http(url).hostname
-   if(!deleted)builtins.append(new Option(label+' · '+host,url))
-   const row=el('div',null,'builtin-row'),info=el('div')
-   const button=el('button',deleted?'恢复':'删除')
+  const total=sources.length+draft.length-removed.size
+  $('stationCount').textContent=(total-disabled.size)+' / '+total+' 启用'
+  function stationRow(entry,builtin){
+   const url=entry.prefix,deleted=removed.has(url),off=disabled.has(url)
+   const row=el('div',null,'station-row '+(builtin?'builtin-row':'custom-row'))
+   row.dataset.prefix=url
    row.classList.toggle('removed',deleted)
-   info.append(el('strong',label),el('small',host))
-   button.onclick=()=>{
-    if(deleted)removed.delete(url)
-    else removed.add(url)
-    render()
+   row.classList.toggle('station-off',off)
+   const info=el('div'),title=el('div',null,'custom-title')
+   title.append(el('strong',entry.name))
+   info.append(title,el('small',(deleted?'已删除 · ':off?'已禁用 · ':'')+
+    (builtin?'内置':'自定义')+' · '+http(url).host))
+   row.append(info)
+   if(!builtin){
+    const edit=el('button','编辑')
+    edit.onclick=()=>{if(commit())begin(entry)}
+    row.append(edit)
    }
-   row.append(info,button)
-   return row
-  }))
-  $('customList').replaceChildren()
-  for(const entry of draft){
-   custom.append(new Option(entry.name,entry.prefix))
-   const row=el('div',null,'custom-row'),info=el('div')
-   const title=el('div',null,'custom-title')
-   title.append(el('strong',entry.name),el('span','默认','default-badge'))
-   info.append(title,el('small',http(entry.prefix).host))
-   const edit=el('button','编辑'),remove=el('button','删除')
-   edit.onclick=()=>{if(commit())begin(entry)}
+   if(!deleted){
+    const toggle=el('button',off?'启用':'禁用','toggle-station')
+    toggle.onclick=()=>{
+     if(off)disabled.delete(url)
+     else disabled.add(url)
+     render()
+    }
+    row.append(toggle)
+   }
+   const remove=el('button',deleted?'恢复':'删除','remove-station')
    remove.onclick=()=>{
     status.textContent=''
-    draft=draft.filter(item=>item!==entry)
+    disabled.delete(url)
+    if(deleted)removed.delete(url)
+    else if(builtin)removed.add(url)
+    else draft=draft.filter(item=>item!==entry)
     render()
    }
-   row.append(info,edit,remove)
-   $('customList').append(row)
+   row.append(remove)
+   return row
   }
-  select.replaceChildren()
-  if(!chosen){
-   const empty=new Option('暂无解析站','')
-   empty.disabled=true
-   select.append(empty)
-  }
-  if(builtins.children.length)select.append(builtins)
-  if(draft.length)select.append(custom)
-  select.value=chosen
+  $('customList').replaceChildren(...draft.map(entry=>stationRow(entry,false)),
+   ...sources.map(entry=>stationRow(entry,true)))
   updateEditor()
  }
  function begin(entry){
@@ -112,34 +100,28 @@ function bindStationSettings(){
    return false
   }
   if(editing.id)item.id=editing.id
-  if(chosen===editing.prefix)chosen=item.prefix
+  if(disabled.delete(editing.prefix))disabled.add(item.prefix)
   draft[draft.indexOf(editing)]=item
   finish()
   render()
   return true
- }
- select.onchange=()=>{
-  chosen=select.value
-  updateEditor()
  }
  $('discardStation').onclick=()=>{finish();updateEditor();$('openStationTool').focus()}
  doc.oninput=()=>{error.hidden=true}
  // Save only this new file. Cancelling Settings must not undo it or commit other drafts.
  bindStationTool(validate,async item=>{
   const custom=[...config.custom,item]
-  const prefix=availablePrefix(config.prefix,new Set(config.removed),custom)
-  const next={...config,custom,prefix,type:custom.find(c=>c.prefix===prefix)?.type||'auto'}
+  const next={...config,custom}
   await persist(next)
   draft.push(item)
   render()
   status.textContent='已添加并保存「'+item.name+'」'
   status.scrollIntoView({block:'nearest'})
- })
+ },()=>[...presets,...config.removed,...config.custom.map(c=>c.prefix),...draft.map(c=>c.prefix)])
  $('reset').onclick=()=>{
   finish()
-  chosen=initial
   removed.clear()
-  $('parallel').checked=true
+  disabled.clear()
   limit.value=defaultProbeLimit
   render()
  }
@@ -147,8 +129,8 @@ function bindStationSettings(){
  panel.onclose=()=>{finish();layout()}
  $('save').onclick=async()=>{
   if(!commit())return
-  const next={prefix:chosen,removed:presets.filter(p=>removed.has(p)),type:draft.find(c=>c.prefix===chosen)?.type||'auto',
-   parallel:$('parallel').checked,probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
+  const next={disabled:[...disabled],removed:presets.filter(p=>removed.has(p)),
+   probeLimitVersion:2,probeLimit:validProbeLimit(Number(limit.value)),custom:draft}
   panel.inert=true
   try{await persist(next)}
   catch(e){return alert(e.message)}
@@ -158,7 +140,8 @@ function bindStationSettings(){
  async function persist(next){
   try{await saveStationConfig(next)}
   catch{throw Error('保存失败，请检查站点文件夹权限和可用空间。')}
-  const stationsChanged=next.prefix!==config.prefix||next.parallel!==config.parallel||
+  const stationsChanged=
+   JSON.stringify(next.disabled)!==JSON.stringify(config.disabled)||
    JSON.stringify(next.removed)!==JSON.stringify(config.removed)||
    JSON.stringify(next.custom)!==JSON.stringify(config.custom)
   const previous=config
@@ -181,9 +164,7 @@ function bindStationSettings(){
   status.textContent=''
   draft=JSON.parse(JSON.stringify(config.custom))
   removed=new Set(config.removed)
-  $('presetManager').open=false
-  chosen=config.prefix
-  $('parallel').checked=config.parallel
+  disabled=new Set(config.disabled)
   limit.value=config.probeLimit
   finish()
   render()

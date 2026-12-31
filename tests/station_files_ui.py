@@ -43,11 +43,11 @@ with sync_playwright() as pw:
  assert len(set(ids))==2
  p.evaluate("""localStorage.newPresets=JSON.stringify([
  {id:'added',text:JSON.stringify({name:'新增',prefix:'https://new.example/api',kind:'rule',rule:{version:1,method:'POST',body:{link:'{url}'},after:'text'}})},
- {id:'clash',text:JSON.stringify({name:'同址预置',prefix:config.prefix,kind:'json'})},
+ {id:'clash',text:JSON.stringify({name:'同址预置',prefix:config.custom[0].prefix,kind:'json'})},
  {id:'broken',text:'{'}])""")
  p.reload()
  assert p.evaluate("stationConfig().some(s=>s.name==='新增'&&s.rule.after==='text')")
- assert p.evaluate("stationConfig().filter(s=>s.prefix===config.prefix).length===1&&config.custom.length===2")
+ assert p.evaluate("stationConfig().filter(s=>s.prefix===config.custom[0].prefix).length===1&&config.custom.length===2")
  assert p.evaluate("!stationConfig().some(s=>s.prefix===initial)&&stationWarnings.includes('broken.json')")
  p.click('#settings')
  p.locator('.custom-row').first.get_by_text('编辑').click()
@@ -67,7 +67,7 @@ with sync_playwright() as pw:
  p.reload()
  assert p.evaluate("config.custom.length===1&&Object.keys(files).length===1")
  p.click('#settings')
- p.uncheck('#parallel')
+ p.select_option('#probeLimit','3')
  p.locator('.custom-row').first.get_by_text('删除').click()
  p.click('#openStationTool')
  p.fill('#prefix','https://a.example/?url=')
@@ -81,11 +81,11 @@ with sync_playwright() as pw:
  p.evaluate("localStorage.failSave='0'")
  p.click('#submitStation')
  p.wait_for_selector('#stationTool',state='hidden')
- assert p.evaluate("ops.at(-1).put.length===1 && !ops.at(-1).remove.length && config.parallel")
- assert not p.is_checked('#parallel') and p.locator('.custom-row').count()==1
+ assert p.evaluate("ops.at(-1).put.length===1 && !ops.at(-1).remove.length && config.probeLimit===10")
+ assert p.input_value('#probeLimit')=='3' and p.locator('.custom-row').count()==1
  p.click('#cancel')
  p.reload()
- assert p.evaluate("config.custom.length===2&&Object.keys(files).length===2&&config.parallel")
+ assert p.evaluate("config.custom.length===2&&Object.keys(files).length===2&&config.probeLimit===10")
  assert p.evaluate("config.custom.at(-1).name==='newfile.example'")
  p.evaluate("localStorage.clear();localStorage.failSave='1'")
  p.reload()

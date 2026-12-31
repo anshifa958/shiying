@@ -348,14 +348,14 @@ public class MainActivity extends Activity {
                 }else if("cancelRequest".equals(cmd)){
                     PendingRequest pending=requests.remove(m.optInt("id"));
                     if(pending!=null)pending.cancel();
-                }else if("request".equals(cmd)){
+                }else if("request".equals(cmd)||"githubRequest".equals(cmd)){
                     int id=m.optInt("id");
                     PendingRequest pending=new PendingRequest();
                     requests.put(id,pending);
                     workers.submit(()->{
                         if(pending.cancelled)return;
                         String data="",err="";
-                        try{data=fetch(url,m.optString("body"),pending);}
+                        try{data=fetch(url,m.optString("body"),pending,"githubRequest".equals(cmd));}
                         catch(Exception e){err=e.getMessage()==null?"网络请求失败":e.getMessage();}
                         if(!requests.remove(id,pending))return;
                         String js="reply("+id+","+JSONObject.quote(data)+","+JSONObject.quote(err)+")";
@@ -400,11 +400,22 @@ public class MainActivity extends Activity {
             }catch(Exception ignored){}
         }
     }
-    static String fetch(String url,String post,PendingRequest pending)throws IOException{
+    static String fetch(String url,String post,PendingRequest pending,boolean github)throws IOException{
         URL u=new URL(url);
-        if(!u.getProtocol().equals("https")||u.getUserInfo()!=null)throw new IOException("仅支持 HTTPS");
+        if(u.getUserInfo()!=null)throw new IOException("地址无效");
+        if(!u.getProtocol().equals("https")){
+            String raw="http://"+u.getAuthority()+"/https://raw.githubusercontent.com/";
+            if(!github||!post.isEmpty()||!url.startsWith(raw)||url.contains("/../")||
+               !url.substring(raw.length()).matches("(?i)[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_.-]+/[a-z0-9_./-]*(?:README|[.](json|txt|md))"))
+                throw new IOException("仅支持 HTTPS");
+            switch(u.getAuthority()){
+                case "138.2.69.119:30001":case "158.101.152.90:8123":case "140.238.33.157:3000":
+                case "152.67.215.57:8081":case "140.238.17.136:9980":break;
+                default:throw new IOException("未知加速线路");
+            }
+        }
         HttpURLConnection c=(HttpURLConnection)u.openConnection();
-        String origin="https://"+u.getAuthority();
+        String origin=u.getProtocol()+"://"+u.getAuthority();
         if(u.getHost().equals("pbaccess.video.qq.com"))origin="https://v.qq.com";
         if(u.getHost().equals("api.bilibili.com"))origin="https://www.bilibili.com";
         c.setInstanceFollowRedirects(false);
@@ -421,6 +432,7 @@ public class MainActivity extends Activity {
                 try(OutputStream out=c.getOutputStream()){out.write(post.getBytes(StandardCharsets.UTF_8));}
             }
             int status=c.getResponseCode();
+            if(github&&(status<200||status>=300))throw new IOException("HTTP "+status);
             if(u.getHost().equals("v.youku.com")&&u.getPath().equals("/video")&&c.getHeaderField("Location")!=null)
                 return new URL(u,c.getHeaderField("Location")).toString();
             try(InputStream in=status>=400?c.getErrorStream():c.getInputStream()){

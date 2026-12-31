@@ -165,27 +165,18 @@
 </div>
 <div id="settingsBody">
  <section class="settings-group">
-  <div class="check-row">
-   <div><strong id="parallelText">并行检测与自动切换</strong><small id="parallelHint">向预置站和自定义站同时发送片名或播放页链接</small></div>
-   <input type="checkbox" id="parallel" aria-labelledby="parallelText" aria-describedby="parallelHint">
-  </div>
   <div class="flex probe-limit">
-   <div><strong id="probeLimitText">线路并发数</strong><small id="probeLimitHint">所有解析站共用。数值越大，检测时占用的带宽越多。</small></div>
+   <div><strong id="probeLimitText">线路并发数</strong><small id="probeLimitHint">已启用的站点并行解析，共用此线路检测上限。</small></div>
    <select id="probeLimit" aria-labelledby="probeLimitText" aria-describedby="probeLimitHint"></select>
   </div>
-  <label class="default-row">默认解析站<select id="presets"></select></label>
-  <details id="presetManager">
-   <summary>内置解析站<span id="builtinCount"></span></summary>
-   <div id="builtinList"></div>
-  </details>
  </section>
  <section class="settings-group" aria-labelledby="customTitle">
   <div class="flex" id="customHeading">
-   <h3 id="customTitle">自定义解析站<span id="stationCount"></span></h3>
+    <h3 id="customTitle">解析站<span id="stationCount"></span></h3>
    <button id="openStationTool" aria-haspopup="dialog">解析站工具</button>
   </div>
   <small id="stationFilesWarning" role="alert" hidden></small>
-  <small id="stationHint">在解析站工具里填写接口地址，或粘贴已有的 JSON。</small>
+   <small id="stationHint">禁用后保留配置，保存后不再参与解析。</small>
   <small id="stationStatus" role="status"></small>
   <div id="stationEditor" hidden>
    <label>单站 JSON<textarea id="stationDocument" spellcheck="false" rows="8" autocapitalize="off"></textarea></label>
@@ -201,7 +192,14 @@
     <div class="tool-modes">
      <button id="generateMode" aria-pressed="true">填写地址</button>
      <button id="importMode" aria-pressed="false">粘贴 JSON</button>
+     <button id="githubMode" aria-pressed="false">GitHub 搜索</button>
     </div>
+    <section id="githubSearch" hidden>
+     <div class="flex"><input id="githubQuery" type="search" autocomplete="off" maxlength="72" placeholder="关键词或 用户名/仓库名" aria-label="搜索公开仓库"><button id="githubGo" class="primary">搜索</button></div>
+     <div id="githubExamples"><button>TVBox 配置</button><button>视频解析</button><button>解析接口</button><button>qist/tvbox</button></div>
+     <small id="githubStatus" role="status"></small>
+     <ul id="githubHits"></ul>
+    </section>
     <div id="generatorFields">
      <label>解析接口<input id="prefix" type="url" placeholder="https://example.com/?url=" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="prefixHint"></label>
      <small id="prefixHint">选片后自动分析响应，生成配置并试播。</small>
@@ -230,14 +228,24 @@
       </div>
      </details>
     </div>
-    <label><span id="documentLabel">生成的 JSON</span><textarea id="toolDocument" spellcheck="false" autocapitalize="off" rows="7" readonly></textarea></label>
+    <label id="documentBox" hidden><span id="documentLabel">生成的 JSON</span><textarea id="toolDocument" spellcheck="false" autocapitalize="off" rows="7" readonly></textarea></label>
     <section id="trialBox">
-     <div class="flex"><strong id="trialTitle">播放验证</strong><button id="retryTrial" hidden>重试</button></div>
+     <div class="flex"><strong id="trialTitle">播放验证</strong><button id="retryTrial" disabled>自动验证</button><button id="stopTrial" hidden>停止验证</button></div>
      <small id="analysisLabel" hidden></small>
-     <small id="trialStatus" role="status">从拾映片库选一部正片，有声试播通过后即可添加。</small>
+     <small id="trialStatus" role="status">每个平台试 3 部影片，任意一部验证通过即停止。也可以先选片。</small>
+     <details id="trialFailures" hidden>
+      <summary>查看失败原因</summary>
+      <ol id="trialReasons"></ol>
+     </details>
      <video id="trialVideo" controls playsinline disablepictureinpicture hidden></video>
      <button id="resumeTrial" hidden>点击开始试播</button>
     </section>
+    <details id="githubLines" hidden>
+     <summary>GitHub 加速线路 <span id="githubCount"></span></summary>
+     <label class="github-option"><input type="checkbox" id="githubHttp">允许 HTTP 备用线路（仅公开文件，传输未加密）</label>
+     <div class="flex"><small id="githubReport" role="status">仅检测公开示例仓库，不发送站点配置。</small><button type="button" id="githubCheck">检测线路</button></div>
+     <ul id="githubResults"></ul>
+    </details>
    </div>
    <div class="actions">
     <small id="toolError" role="alert" hidden></small>
@@ -257,5 +265,6 @@
 </div>
 </dialog>
 <div id="toast" hidden></div>
+<script src="githubLines.js"></script><script src="githubSearch.js"></script>
 <script src="hls.min.js"></script><script src="core.js"></script><script src="catalog.js"></script><script src="resolverRules.js"></script><script src="resolverPost.js"></script><script src="resolverPlugins.js"></script><script src="stationFiles.js"></script><script src="resolvers.js"></script><script src="library.js"></script><script src="shelf.js"></script><script src="search.js"></script><script src="routes.js"></script><script src="volume.js"></script><script src="fullscreen.js"></script><script src="watch.js"></script><script src="stationAnalysis.js"></script><script src="stationTrial.js"></script><script src="stationTool.js"></script><script src="settings.js"></script><script src="cast.js"></script><script src="app.js"></script>
 </body></html>

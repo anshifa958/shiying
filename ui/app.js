@@ -3,9 +3,8 @@ const $=id=>document.getElementById(id)
 if(!window.Native?.supportsSystemLevels?.())bindVolume($('video'),$('level'),$('percent'),localStorage)
 const playerUI=bindPlayer($('screen'),$('video'))
 let series=[],nameHint='',coverHint='',selected=0
-const defaults={prefix:initial,type:'auto',parallel:true}
 const savedSettings=JSON.parse(localStorage.getItem('config')||'{}')
-let config=startStations(defaults,savedSettings)
+let config=startStations(savedSettings)
 let mode='start', site=0,channel=0,rows=[],feedID=0
 let source='',data={},hls,backURL='',lastURL='',ignored='',savedY=0,waitTimer,toastTimer
 let session,setProbeLimit,stationCache=new Map(),requestedEpisode=null,playerToken=0,lastRoute=null
@@ -31,7 +30,7 @@ function send(cmd,url='',body='',id=0){
  if(window.Native)window.Native.send(message)
  else window.chrome.webview.postMessage(message)
 }
-function request(url,post=null,raw=false,signal){
+function request(url,post=null,raw=false,signal,github=false){
  return new Promise((resolve,reject)=>{
   if(signal?.aborted)return reject(Error('已取消'))
   const id=++serial
@@ -42,7 +41,7 @@ function request(url,post=null,raw=false,signal){
   }
   signal?.addEventListener('abort',cancel,{once:true})
   apiCalls.set(id,{resolve,reject,raw,cleanup:()=>signal?.removeEventListener('abort',cancel)})
-  send('request',url,post?JSON.stringify(post):'',id)
+  send(github?'githubRequest':'request',url,post?JSON.stringify(post):'',id)
  })
 }
 function readMediaPage(page,signal){

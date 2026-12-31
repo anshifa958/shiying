@@ -178,7 +178,7 @@ button.history-item:hover strong{color:var(--mint)}
 #panel button{border-radius:9px;min-height:34px;padding:6px 12px;font-size:13px;outline-color:var(--accent)}
 #panel button:enabled:hover{filter:brightness(1.15)}
 #panel #closeSettings{display:grid;place-items:center;padding:6px;background:none;color:#aab6cc;margin-right:-6px}
-#panel #closeSettings:hover,#panel .custom-row button:hover,#panel #discardStation:hover{background:#242d3a}
+#panel #closeSettings:hover,#panel .station-row button:hover,#panel #discardStation:hover{background:#242d3a}
 #settingsBody,#toolBody{min-height:min(96px,30dvh);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 var(--edge);scroll-padding:16px 0}
 .settings-group{padding:14px 0}
 #panel #cacheStatus:empty{display:none}
@@ -187,52 +187,57 @@ button.history-item:hover strong{color:var(--mint)}
  .settings-top,#panel .actions{padding-block:10px}
 }
 .settings-group+.settings-group{border-top:1px solid #343b4b}
-#panel h3,#panel strong,.default-row{font-size:15px;font-weight:600}
+#panel h3,#panel strong{font-size:15px;font-weight:600}
 #panel small{margin:3px 0 0;font-size:13px;line-height:1.55;color:#a5b1c8}
-#panel .check-row,.default-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0}
+#panel .check-row{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:0}
 #panel .check-row{padding:0 10px 12px 0}
-.default-row,.probe-limit{padding-top:12px;border-top:1px solid var(--rule)}
-.probe-limit{padding-bottom:12px}
+.probe-limit{gap:16px}
 #panel #probeLimit{flex:none;width:86px;margin:0;font-variant-numeric:tabular-nums}
 #panel input[type=checkbox]{flex:none;cursor:pointer;width:22px;height:22px;padding:0;margin:0;accent-color:var(--accent);outline-color:var(--accent)}
 #panel :is(select,input:not([type=checkbox])){display:block;width:100%;margin:6px 0 0;padding:9px 11px;font-size:14px;font-weight:400;background:#202734;border:1px solid #364052;border-radius:9px;color:#ecf1fc}
 #panel :is(input:not([type=checkbox]),select):focus{outline:none;border-color:#5be1bf;box-shadow:0 0 0 3px #5be1bf20}
 #panel input::placeholder{color:#909cb1}
-#panel #presets{flex:1;max-width:72%;margin:0;text-overflow:ellipsis}
-#presetManager{border-top:1px solid var(--rule);margin-top:12px}
-#presetManager summary{padding:13px 0 1px;cursor:pointer;font-size:15px;font-weight:600}
-#builtinList{margin-top:10px}
-.builtin-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--rule);padding:8px 0}
-.builtin-row>div,#customHeading h3{min-width:0;overflow-wrap:anywhere}
-#panel .builtin-row strong{font-size:14px}
-#panel .builtin-row small{display:block;margin:0;overflow-wrap:anywhere}
-#panel .builtin-row button{background:transparent;color:#ffaaa6;flex:none}
-#panel .builtin-row.removed button{color:var(--accent)}
-.builtin-row.removed>div{opacity:.55;text-decoration:line-through}
-#builtinCount,#stationCount,.default-badge{display:inline-block;color:#b7c4da;background:#293141;font-size:12px;line-height:20px;padding:0 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
+#customHeading h3{min-width:0;overflow-wrap:anywhere}
+#panel .station-row.removed .remove-station,#panel .station-off .toggle-station{color:var(--accent)}
+.station-row.removed>div{opacity:.55;text-decoration:line-through}
+.station-off>div{opacity:.75}
+#stationCount{display:inline-block;color:#b7c4da;background:#293141;font-size:12px;line-height:20px;padding:0 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
 #panel #openStationTool{background:#193c38;color:#7eefd4;padding-inline:11px;flex:none}
 #panel #stationStatus{color:var(--accent);overflow-wrap:anywhere}
 #panel #stationStatus:empty{display:none}
 #panel #clearCache{background:#242d3a;color:#bfcde2}
 #panel #cacheStatus:not(:empty),#panel code{color:var(--accent)}
-.custom-row{display:flex;gap:4px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
+.station-row{display:flex;gap:4px;align-items:center;padding:10px 0;border-top:1px solid var(--rule)}
 #customList:not(:empty){margin-top:10px}
-.custom-row:last-child{padding-bottom:0}
-.custom-row>div{min-width:0;flex:1}
-#panel .custom-row strong,#panel .custom-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:14px}
-#panel .custom-row small{font-size:12px}
-.default-badge{color:#82edd1;background:#1b3735;margin:0;flex:none}
-#panel .custom-row button,#panel #discardStation{padding-inline:9px;background:none;color:#b9c6de}
-#panel .custom-row button:last-child,#panel #stationError{color:#ffaaa6}
+.station-row:last-child{padding-bottom:0}
+.station-row>div{min-width:0;flex:1}
+#panel .station-row strong,#panel .station-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0;font-size:14px}
+#panel .station-row small{font-size:12px}
+#panel .station-row button,#panel #discardStation{padding-inline:9px;background:none;color:#b9c6de}
+#panel .station-row button:last-child,#panel #stationError{color:#ffaaa6}
 #stationEditor{margin:12px 0 0;padding:15px 15px 8px;border:1px solid #323e4d;background:#191f2a;border-radius:13px}
 .editor-fields{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:13px}
 #stationEditor label,#stationTool label{min-width:0;margin:0;font-size:13px;color:#d4deee}
 #filmPicker{position:sticky;top:var(--bar-height,68px);z-index:3;padding:9px 3%;background:#173631;color:#83f4d9;border-bottom:1px solid #28584d;font-size:14px}
 #filmPicker>div,#trialTitle{min-width:0;overflow-wrap:anywhere}
 #filmPicker small{color:#b0d4cc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:1px 0 0}
-#leavePicker,#panel :is(#chooseFilm,#retryTrial,#resumeTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
+#leavePicker,#panel :is(#chooseFilm,#retryTrial,#resumeTrial,#stopTrial){flex:none;background:#224b45;color:#90ffe2;font-size:13px}
 #trialBox{margin-top:14px;padding-top:12px;border-top:1px solid var(--rule)}
-#panel #trialStatus{overflow-wrap:anywhere}
+#githubLines{border-top:1px solid var(--rule);margin-top:14px}
+#githubLines summary{cursor:pointer;padding:12px 0;font-weight:600}
+#githubCount{color:#a5b1c8;font-size:12px;font-weight:400}
+#githubLines .github-option{display:flex;align-items:center;gap:8px;line-height:1.5;margin-bottom:10px}
+#githubCheck{flex:none}
+#githubResults{list-style:none;margin:10px 0 0;padding:0;font-size:13px}
+#githubResults li{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;border-top:1px solid var(--rule);padding:9px 0}
+#githubResults span{color:#a5b1c8}
+#githubResults .online{color:var(--accent)}
+#panel :is(#trialStatus,#analysisLabel,#trialFailures){overflow-wrap:anywhere}
+#panel #analysisLabel{color:#9af4dc}
+#trialFailures{margin-top:8px;font-size:13px;color:#b9c6de}
+#trialFailures summary{cursor:pointer}
+#trialReasons{padding-left:20px;margin:6px 0}
+#trialReasons li+li{margin-top:4px}
 #panel #trialStatus[data-state=ok]{color:var(--accent)}
 #panel #trialStatus[data-state=error]{color:#ffaaa6}
 #trialVideo{margin-top:8px;aspect-ratio:16/9;max-height:30vh;height:auto;border-radius:9px}
@@ -241,7 +246,19 @@ button.history-item:hover strong{color:var(--mint)}
 @media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
 #toolTitle{font-size:18px}
 #toolBody{padding-block:14px}
-.tool-modes{display:grid;grid-template-columns:1fr 1fr;padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
+.tool-modes{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
+#panel #githubQuery{margin:0;min-width:0}
+#githubGo,#githubHits button{flex:none}
+#githubExamples{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
+#panel #githubExamples button{font-size:12px;min-height:30px;padding:5px 8px;color:#a9c9ec}
+#githubHits{padding:0;list-style:none;margin:8px 0 0}
+#githubHits li{border-top:1px solid var(--rule);padding:12px 0}
+#githubHits div{min-width:0;overflow-wrap:anywhere}
+#githubHits small,#githubStatus{display:block}
+#panel #githubHits .source{color:#8fa4bc;font-size:12px}
+#panel #githubHits button{background:#22423e;color:#86f7d9}
+#panel #githubStatus{overflow-wrap:anywhere}
+@media(max-width:370px){#panel .tool-modes button{font-size:12px}}
 #panel .tool-modes button{background:none;color:#b9c6de;padding-inline:4px}
 #panel .tool-modes [aria-pressed=true]{background:#22423e;color:#86f7d9;font-weight:600}
 #advancedStation{border-block:1px solid var(--rule);margin:14px 0}
@@ -268,8 +285,6 @@ button.history-item:hover strong{color:var(--mint)}
  #panel,#stationTool{--edge:16px;border-radius:16px}
  .settings-top,#panel .actions{padding-block:10px}
  #panel .check-row{padding-right:4px;gap:15px}
- .default-row{display:block}
- #panel #presets{margin-top:8px;max-width:none}
  #stationEditor{padding:12px 10px 7px}
  .editor-fields{grid-template-columns:minmax(0,1fr) 112px;gap:12px 8px}
  #panel .editor-fields :is(input,select){padding-inline:8px;font-size:13px}
@@ -280,7 +295,7 @@ button.history-item:hover strong{color:var(--mint)}
 @media(max-width:355px){
  #panel,#stationTool{--edge:12px}
  .editor-fields{grid-template-columns:100%}
- #panel .custom-row button{padding-inline:5px}
+ #panel .station-row button{padding-inline:5px}
 }
 @media(max-height:460px){
  #panel,#stationTool{max-height:98dvh}

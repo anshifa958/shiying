@@ -15,10 +15,6 @@ const probeLimits=[3,5,10],defaultProbeLimit=10
 function validProbeLimit(n){
  return probeLimits.includes(n)?n:defaultProbeLimit
 }
-function availablePrefix(chosen,removed,custom){
- const available=presets.filter(p=>!removed.has(p)).concat(custom.map(c=>c.prefix))
- return available.includes(chosen)?chosen:available[0]||''
-}
 function loadStations(saved){
  const removed=presets.filter(p=>Array.isArray(saved.removed)&&saved.removed.includes(p))
  const prefix=directPrefix(saved.prefix)
@@ -35,12 +31,11 @@ function loadStations(saved){
  if(Array.isArray(saved.custom))saved.custom.forEach(add)
  // The previous version only persisted the active prefix.
  if(!saved.stationIds&&!presets.includes(prefix))add({prefix,type:saved.type})
- const selected=custom.find(c=>stationKey(c.prefix)===stationKey(prefix))
- const builtin=presets.find(p=>stationKey(p)===stationKey(prefix))
- const active=availablePrefix(selected?.prefix||builtin,new Set(removed),custom)
+ const disabled=Array.isArray(saved.disabled)?[...new Set(saved.disabled)].filter(p=>
+  !removed.includes(p)&&(presets.includes(p)||custom.some(c=>c.prefix===p))):[]
  const probeLimit=saved.probeLimitVersion===2?validProbeLimit(saved.probeLimit):defaultProbeLimit
- return {...saved,probeLimit,custom,removed,prefix:active,
-  type:custom.find(c=>c.prefix===active)?.type||'auto'}
+ const {prefix:legacyPrefix,type:legacyType,parallel:legacyParallel,...settings}=saved
+ return {...settings,probeLimit,custom,removed,disabled}
 }
 async function qqEpisodes(url){
  const match=url.match(/^https:\/\/v\.qq\.com\/x\/cover\/([\w-]+)(?:\/([\w-]+))?\.html/)
@@ -69,13 +64,8 @@ function customKind(c){
 }
 function stationConfig(){
  const custom=config.custom||[]
- const removed=new Set(config.removed)
- const list=[]
- if(config.prefix&&!removed.has(config.prefix))list.push(custom.find(c=>c.prefix===config.prefix)||{prefix:config.prefix,type:config.type})
- if(config.parallel){
-  for(const prefix of presets)if(prefix!==config.prefix&&!removed.has(prefix))list.push({prefix,type:'auto'})
-  for(const item of custom)if(item.prefix!==config.prefix)list.push(item)
- }
+ const removed=new Set([...(config.removed||[]),...(config.disabled||[])])
+ const list=[...presets.map(prefix=>({prefix,type:'auto'})),...custom].filter(c=>!removed.has(c.prefix))
  return list.map(c=>{
   const index=presets.indexOf(c.prefix)
   const station=sources[index]

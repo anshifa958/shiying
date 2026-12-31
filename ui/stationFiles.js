@@ -81,8 +81,8 @@ function preferExisting(custom){
  }
 }
 preferExisting(diskCustom)
-function startStations(defaults,saved){
- if(!fileBacked)return loadStations({...defaults,...saved})
+function startStations(saved){
+ if(!fileBacked)return loadStations(saved)
  const order=new Map((saved.stationIds||[]).map((id,i)=>[id,i]))
  const custom=diskCustom.slice().sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity))
  if(!saved.stationIds&&Array.isArray(saved.custom)){
@@ -90,9 +90,7 @@ function startStations(defaults,saved){
   presets.splice(0,presets.length,...sources.map(s=>s.prefix))
   custom.push(...saved.custom)
  }
- // Never recreate a missing or damaged default preset as a generic JSON station.
- const prefix=saved.prefix??(presets.includes(defaults.prefix)?defaults.prefix:presets[0]||'')
- const c=loadStations({...defaults,...saved,prefix,custom})
+ const c=loadStations({...saved,custom})
  // Only files actually loaded into the editor are eligible for deletion.
  const managed=new Set(c.custom.map(e=>e.id))
  for(let i=diskCustom.length-1;i>=0;i--)if(!managed.has(diskCustom[i].id))diskCustom.splice(i,1)

@@ -1,16 +1,48 @@
+// Public playback pages from the four catalogues, not expiring media URLs.
+const stationSamplesBySite=[
+ [['漫长的季节',sample],['新聊斋','https://v.qq.com/x/cover/mzc002008mqkh7a/n4103wx1d5s.html'],['明日乐园','https://v.qq.com/x/cover/mzc002002tzfibz/s4103qwtv2t.html']],
+ [['狂飙','https://www.iqiyi.com/v_xkt6z3z798.html'],['心诉','https://www.iqiyi.com/v_1f4nyu05vso.html'],['云初令','https://www.iqiyi.com/v_z1b536nwag.html']],
+ [['谷雨','https://v.youku.com/v_show/id_XNjU4NDA0NjMwNA==.html'],['疾风劲草','https://v.youku.com/v_show/id_XNjU4MTg3MjIxNg==.html'],['九门','https://v.youku.com/v_show/id_XNjU0MjIxOTc4NA==.html']],
+ [['风犬少年的天空','https://www.bilibili.com/bangumi/play/ss33981'],['三国演义','https://www.bilibili.com/bangumi/play/ss33626'],['三悦有了新工作','https://www.bilibili.com/bangumi/play/ss42962']]
+]
+function trialFilms(selected){
+ const first=selected?videoSite(selected.url):0
+ const order=[first,...sites.map((_,i)=>i).filter(i=>i!==first)]
+ const queues=stationSamplesBySite.map((pairs,i)=>{
+  const items=pairs.map(([title,url])=>({title,url,ep:1}))
+  if(selected&&first===i)items.unshift(selected)
+  const urls=new Set(),titles=new Set()
+  return items.filter(f=>{
+   if(!official(f.url)||urls.has(f.url)||titles.has(f.title))return false
+   urls.add(f.url);titles.add(f.title)
+   return true
+  }).slice(0,3)
+ })
+ const result=[]
+ for(let n=0;n<3;n++)for(const i of order){
+  const film=queues[i]?.[n]
+  if(film)result.push({...film,platform:sites[i][0]})
+ }
+ return result
+}
+
 // Only resolve the draft. The normal station list and playback history are never involved.
 async function verifyStation(item,film,signal,report){
  const station={...item,kind:customKind(item),index:-1}
  const ctx={...film,signal,cache:new Map()}
  report('正在用「'+item.name+'」解析…')
  const result=await resolveTimed(station,ctx,needsBrowser(station)?21500:16000)
+ const tried=new Set()
  let reason
- for(const line of result.choices){
+ for(const [i,line] of result.choices.entries()){
   if(signal.aborted)break
   try{
    const route=line.primary?result:await resolveTimed(station,ctx,10000,line.id,result.d)
-   if(!route.stream)throw Error('未获得视频直链')
-   report('正在加载视频…')
+   const stream=http(route.stream)
+   if(!stream||official(stream.href)||stream.hostname.endsWith('.invalid'))throw Error('未获得视频直链')
+   if(tried.has(stream.href))continue
+   tried.add(stream.href)
+   report(result.choices.length===1?'正在加载视频…':'正在试播线路 '+(i+1)+' / '+result.choices.length+'…')
    return await trialPlayback(route.stream,signal,report)
   }catch(e){reason=e}
  }

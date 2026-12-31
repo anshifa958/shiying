@@ -20,7 +20,7 @@ test('直链站为独立预置项，旧入口迁移到实际解析站',()=>{
  assert.ok(isHls('https://jx.lxyy.club/txnp-hls.php?ticket=value'))
  assert.ok(!isHls('https://example.org/foo.mp4'))
 })
-test('ik9 独立检测腾讯和爱奇艺的官网链接，可单独设为默认站或移除',async()=>{
+test('ik9 独立检测腾讯和爱奇艺的官网链接，可单独启用或移除',async()=>{
  const prefix='https://yparse.ik9.cc/index.php?url='
  const config={parallel:false,prefix}
  const pages=[]
@@ -28,6 +28,7 @@ test('ik9 独立检测腾讯和爱奇艺的官网链接，可单独设为默认�
   pages.push(page)
   return {stream_url:'https://example.org/video.m3u8'}
  }})
+ config.disabled=stationConfig().map(s=>s.prefix).filter(p=>p!==prefix)
  const [station]=stationConfig()
  assert.equal(station.name,'ik9')
  assert.equal(station.kind,'probe')
@@ -37,7 +38,7 @@ test('ik9 独立检测腾讯和爱奇艺的官网链接，可单独设为默认�
   assert.equal(result.stream,'https://example.org/video.m3u8')
  }
  assert.deepEqual(pages,urls.map(url=>prefix+url))
- config.parallel=true
+ config.disabled=[]
  config.removed=[prefix]
  assert.ok(!stationConfig().some(s=>s.prefix===prefix))
 })

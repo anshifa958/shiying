@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
    p.evaluate("""()=>{
     window.rec=()=>JSON.parse(localStorage.getItem('watchHistory.v1')||'[]')
     window.command=name=>calls.filter(x=>x.cmd===name).at(-1)
-    config.parallel=false
+    config.disabled=presets.slice(1)
     request=async url=>{
      const n=Number(new URL(url).searchParams.get('episode'))||1
      return {url:'https://media.example/'+n+'.mp4',selected_episode:n,selected:{contentId:'fixture'},episodes_available:[1,2,3]}

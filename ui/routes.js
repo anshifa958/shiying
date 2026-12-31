@@ -296,7 +296,7 @@ function makeSession(ctx){
   if(active||tryingOriginal)return
   if(readyToPlay(quality,waitingForHD)||(!pending&&!busy)){
    if(count)selectBest()
-   else if(!providers.length)fail('暂无解析站，请在设置中恢复内置站或添加自定义站')
+   else if(!providers.length)fail('暂无可用解析站，请在设置中启用、恢复或添加站点')
    else if(!retest)retryOnce()
    else fail('自动复测后仍未找到可播放的线路，请重新检测或更换影片')
   }else if(count&&selectionTimer===null){

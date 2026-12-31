@@ -51,7 +51,7 @@ test('根据响应识别常见字段、纯文本、嵌套结构、数组和编�
  const item=generate(base,{type:'detect'})
  const stream='https://cdn.example/video.m3u8?token=one'
  function infer(raw){
-  const result=inferResponse(item,raw,base).item
+  const result=inferResponse(item,raw,base)[0].item
   const text=stationText(result)
   assert.ok(!text.includes('token=one'))
   return parseStationDocument(text)
@@ -77,10 +77,36 @@ test('自动分析只选择已注册的流程，特殊站配置可导入并重�
   ['<iframe src="/jx/?url=demo">','smart'],
   ['<html><video></video></html>','probe']
  ]){
-  assert.equal(inferResponse(item,response,base).item.type,kind)
+  assert.equal(inferResponse(item,response,base)[0].item.type,kind)
   assert.equal(generate(base,{type:kind}).type,kind)
  }
  assert.equal(knownStationType('https://jx1.lxyy.club/index.php?url='),'lx')
  assert.equal(knownStationType('https://jx1.lxyy.club/other?url='),'json')
  assert.equal(generate('https://test.example/index.php/ajax/suggest?mid=1&wd=',{type:'detect'}).type,'resource')
+})
+
+test('智能播放器识别同站相对地址，专用流程排在网页试播前，忽略外站嵌入',()=>{
+ const base='https://test.example/?url='
+ const item=generate(base)
+ const kinds=src=>Array.from(inferResponse(item,'<iframe src="'+src+'"></iframe>',base),c=>c.item.type)
+ for(const src of ['./jx/?url=demo','/jx/?url=demo','https://test.example/jx/?p=1&amp;url=x']){
+  assert.deepEqual(kinds(src),['smart','probe'])
+ }
+ assert.deepEqual(kinds('https://other.example/jx/?url=demo'),['probe'])
+ assert.deepEqual(kinds('./jx/?no_url=demo'),['probe'])
+})
+test('多个直链按字段独立生成，去除重复项、广告和图片，不把失败字段带入备用配置',()=>{
+ const base='https://test.example/?url='
+ const first='https://cdn.example/primary.mp4'
+ const backup='https://cdn.example/backup.m3u8?token=temporary'
+ const data={url:first,ads:{url:'https://ads.example/ad.mp4'},avatar:'https://cdn.example/photo.jpg',
+  data:{url:first},payload:[{play:btoa(backup)}]}
+ const candidates=inferResponse(generate(base),JSON.stringify(data),base)
+ assert.equal(candidates.length,2)
+ const [one,two]=candidates.map(c=>parseStationDocument(stationText(c.item)))
+ assert.equal(one.rule.after.stream,'url')
+ assert.equal(two.rule.after.stream,'payload.0.play')
+ assert.equal(parseRuleResponse(two.rule,data,base).d.stream_url,backup)
+ assert.ok(!stationText(two).includes('temporary'))
+ assert.throws(()=>parseRuleResponse(two.rule,{url:first},base),/未找到/)
 })

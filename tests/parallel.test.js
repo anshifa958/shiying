@@ -21,7 +21,8 @@ function session(config,options={}){
   readMediaPage:url=>context.request(url),series:[],selected:0,nameHint:'示例',data:{},controls(){},
   play(url,resume,fail){plays.push(url);errors.push(fail);resumes.push(resume)},clearPlayer(){},fail(message){failures.push(message)},probe:(url,signal)=>new Promise((resolve,reject)=>probes.push({url,signal,resolve,reject}))})
  const api=vm.runInContext(code+'\nlxRequest=async({page})=>({d:await request(page)});firstFrame=probe;({makeSession,presets,initial,sample})',context)
- config.prefix??=api.initial
+ if(options.onlyFirst)config.disabled=api.presets.slice(1)
+ if(options.none)config.disabled=api.presets.slice()
  const setLimit=api.makeSession({signal:controller.signal,url:api.sample,title:'示例',ep:1,cache:new Map(),...options})
  return {calls,probes,plays,errors,resumes,failures,$,setLimit,abort:()=>controller.abort(),presets:api.presets}
 }
@@ -57,7 +58,7 @@ test('调高并发立即补位，调低不取消在途任务',async t=>{
  assert.equal(s.probes.length,11)
 })
 test('不足十分钟的 4K 原线路不计成功，不阻止恰好十分钟的备用线路起播',async t=>{
- const s=session({parallel:false},{preferred:{prefix:'https://jx.937937.online/?url=',id:'a'}})
+ const s=session({},{onlyFirst:true,preferred:{prefix:'https://jx.937937.online/?url=',id:'a'}})
  t.after(s.abort)
  await tick()
  const lines=['a','b'].map(id=>({id,name:id}))
@@ -81,7 +82,7 @@ test('不足十分钟的 4K 原线路不计成功，不阻止恰好十分钟的�
 })
 test('时长无效或不足时只复测一次，两轮均未通过才提示失败',async t=>{
  for(const duration of [0,30,NaN,Infinity,undefined]){
-  const s=session({parallel:false})
+  const s=session({},{onlyFirst:true})
   t.after(s.abort)
   await tick()
   for(let i=0;i<2;i++){
@@ -124,7 +125,7 @@ test('所有站和线路都失败后才复测，同一地址重新测首帧并�
  assert.doesNotMatch(s.$('progress').textContent,/自动复测/)
 })
 test('离开页面会取消复测，未启用解析站时直接提示',async()=>{
- const s=session({parallel:false})
+ const s=session({},{onlyFirst:true})
  await tick()
  s.calls[0].resolve({error:'超时'})
  await tick()
@@ -134,9 +135,9 @@ test('离开页面会取消复测，未启用解析站时直接提示',async()=>
  await tick()
  assert.equal(s.probes.length,0)
  assert.equal(s.failures.length,0)
- const empty=session({parallel:false,prefix:''})
+ const empty=session({},{none:true})
  assert.equal(empty.calls.length,0)
- assert.match(empty.failures[0],/暂无解析站/)
+ assert.match(empty.failures[0],/暂无可用解析站/)
  empty.abort()
 })
 test('1080P 和 4K 同权按返回顺序排队，低清不占用高清站保留名额',async t=>{
@@ -204,7 +205,7 @@ test('1080P 已通过时，迟到的 4K 站仍优先于普通排队线路，4K �
  assert.equal(s.plays.length,1)
 })
 test('4K 预告不提前停止检测，所有候选已测完立即用 1080P',async t=>{
- const s=session({parallel:false})
+ const s=session({},{onlyFirst:true})
  t.after(s.abort)
  await tick()
  const lines=['a','b'].map(id=>({id,name:id}))
@@ -401,7 +402,7 @@ test('1080P 等待期结束后停止在途检测，失去高清后才恢复',asy
 })
 test('4K 通过立即停测，尚未拿到直链的分支不再请求首帧，切集取消后不重启',async t=>{
  t.mock.timers.enable({apis:['setTimeout']})
- const s=session({parallel:false,probeLimit:3})
+ const s=session({probeLimit:3},{onlyFirst:true})
  await tick()
  const lines=['4K','1080P','720P','480P'].map(id=>({id,name:id}))
  s.calls[0].resolve({provider:'4K',url:'https://example.org/4k.mp4',line_ticket:'demo',lines})
@@ -428,15 +429,15 @@ test('4K 通过立即停测，尚未拿到直链的分支不再请求首帧，�
  assert.equal(s.probes.length,1)
  assert.equal(s.calls.length,3)
 })
-test('自定义站也同时启动，关闭并行时只调用所选站',async t=>{
+test('自定义站也同时启动，旧版关闭并行的设置不再限制站点',async t=>{
  const prefix='https://example.org/?url='
  for(const parallel of [true,false]){
   const custom=[prefix,'https://two.example/?url=','https://three.example/?url='].map(prefix=>({prefix,type:'json'}))
   const s=session({parallel,prefix,type:'json',custom})
   t.after(s.abort)
   await tick()
-  assert.equal(s.calls.length,parallel?s.presets.length+custom.length:1)
-  assert.ok(s.calls[0].url.startsWith(prefix))
+  assert.equal(s.calls.length,s.presets.length+custom.length)
+  assert.ok(s.calls.some(call=>call.url.startsWith(prefix)))
  }
 })
 test('手选立即生效，迟到的高清结果不抢切，切集后旧计时器不生效',async t=>{
@@ -558,7 +559,7 @@ test('站点和首帧超时不展示，单线超时保留同站其他线路，�
  assert.ok(s.$('progress').textContent.startsWith('1 / '+s.presets.length+' 站有结果'))
 })
 test('只有一条线路时检测完成立即起播',async t=>{
- const s=session({parallel:false})
+ const s=session({},{onlyFirst:true})
  t.after(s.abort)
  await tick()
  s.calls[0].resolve({url:'https://example.org/a.mp4'})
