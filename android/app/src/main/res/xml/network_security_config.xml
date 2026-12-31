@@ -1,10 +1,10 @@
 <network-security-config>
  <base-config cleartextTrafficPermitted="false"/>
  <domain-config cleartextTrafficPermitted="true">
-  <domain>138.2.69.119</domain>
-  <domain>158.101.152.90</domain>
-  <domain>140.238.33.157</domain>
-  <domain>152.67.215.57</domain>
-  <domain>140.238.17.136</domain>
+  <domain includeSubdomains="false">138.2.69.119</domain>
+  <domain includeSubdomains="false">158.101.152.90</domain>
+  <domain includeSubdomains="false">140.238.33.157</domain>
+  <domain includeSubdomains="false">152.67.215.57</domain>
+  <domain includeSubdomains="false">140.238.17.136</domain>
  </domain-config>
 </network-security-config>

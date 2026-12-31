@@ -45,7 +45,9 @@ with sync_playwright() as w:
   assert p.evaluate("config.custom.length===1&&stationConfig().length===presets.length-1")
   if os.getenv('UI_SHOTS'):p.screenshot(path=f'.work/stations-{width}.png')
   p.click('#openStationTool')
-  p.click('#githubMode')
+  assert p.is_visible('#githubSearch') and not p.is_visible('#generatorFields')
+  assert p.inner_text('.tool-modes button:first-child')=='GitHub 搜索'
+  assert not p.locator('#importMode').count()
   assert p.is_checked('#githubHttp') and p.locator('#githubResults li').count()==11
   p.evaluate("data=>Object.assign(window,data)",dict(tree=json.dumps(dict(tree=[entry])),fixture=text))
   p.click('#githubGo')

@@ -70,6 +70,7 @@ with sync_playwright() as pw:
  p.select_option('#probeLimit','3')
  p.locator('.custom-row').first.get_by_text('删除').click()
  p.click('#openStationTool')
+ p.click('#generateMode')
  p.fill('#prefix','https://a.example/?url=')
  assert p.is_disabled('#submitStation')
  p.fill('#prefix','https://newfile.example/path')

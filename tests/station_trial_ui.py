@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
   p.click('#settings')
   p.select_option('#probeLimit','3')
   p.click('#openStationTool')
+  p.click('#generateMode')
   p.fill('#prefix','https://trial.example/api')
   assert p.is_disabled('#submitStation')
   assert p.is_enabled('#retryTrial') and p.inner_text('#retryTrial')=='自动验证'

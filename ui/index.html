@@ -190,9 +190,8 @@
    <div class="settings-top"><h2 id="toolTitle">解析站工具</h2></div>
    <div id="toolBody">
     <div class="tool-modes">
-     <button id="generateMode" aria-pressed="true">填写地址</button>
-     <button id="importMode" aria-pressed="false">粘贴 JSON</button>
-     <button id="githubMode" aria-pressed="false">GitHub 搜索</button>
+     <button id="githubMode" aria-pressed="true">GitHub 搜索</button>
+     <button id="generateMode" aria-pressed="false">填写地址</button>
     </div>
     <section id="githubSearch" hidden>
      <div class="flex"><input id="githubQuery" type="search" autocomplete="off" maxlength="72" placeholder="关键词或 用户名/仓库名" aria-label="搜索公开仓库"><button id="githubGo" class="primary">搜索</button></div>
@@ -228,7 +227,7 @@
       </div>
      </details>
     </div>
-    <label id="documentBox" hidden><span id="documentLabel">生成的 JSON</span><textarea id="toolDocument" spellcheck="false" autocapitalize="off" rows="7" readonly></textarea></label>
+    <details id="documentBox" hidden><summary>查看已验证的 JSON</summary><textarea id="toolDocument" aria-label="已验证的 JSON" spellcheck="false" rows="7" readonly></textarea></details>
     <section id="trialBox">
      <div class="flex"><strong id="trialTitle">播放验证</strong><button id="retryTrial" disabled>自动验证</button><button id="stopTrial" hidden>停止验证</button></div>
      <small id="analysisLabel" hidden></small>

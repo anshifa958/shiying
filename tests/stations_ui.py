@@ -51,6 +51,8 @@ with sync_playwright() as w:
   assert p.locator('#addStation,.builtin-row[data-prefix="add"],#asDefault').count()==0
   def tool(url):
    p.click('#openStationTool')
+   assert p.is_visible('#githubSearch')
+   p.click('#generateMode')
    p.fill('#prefix',url)
   def add():
    if p.is_visible('#generatorFields'):
@@ -198,14 +200,6 @@ with sync_playwright() as w:
   p.click('#cancel')
   assert p.evaluate("config.custom.at(-1).rule.after==='text'&&config.custom.at(-2).type==='json'")
   p.click('#settings')
-  p.click('#openStationTool')
-  p.click('#importMode')
-  for bad in ['[{}]','{','{"name":"bad","prefix":"https://x.example/","type":"script"}']:
-   p.fill('#toolDocument',bad)
-   assert p.is_disabled('#submitStation') and p.is_visible('#toolError')
-  p.fill('#toolDocument',json.dumps(dict(name='Imported',prefix='https://import.example/?url=',kind='json',id='bad')))
-  add()
-  assert p.evaluate("config.custom.at(-1).name==='Imported' && !config.custom.at(-1).id")
   tool('https://page.example/play')
   p.click('#advancedStation summary')
   p.select_option('#type','probe')

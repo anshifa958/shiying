@@ -43,7 +43,7 @@ function bindStationTool(validate,add,existing){
  after.add(new Option('自定义 · 仅本站','custom'))
  const choose=$('chooseFilm'),retry=$('retryTrial'),status=$('trialStatus')
  const stop=$('stopTrial'),analysis=$('analysisLabel'),failures=$('trialFailures'),reasons=$('trialReasons')
- let importing,lastShared,pasted,busy=false
+ let lastShared,busy=false
  let film,trial,verified
  function report(message,state=''){
   status.textContent=message
@@ -57,8 +57,9 @@ function bindStationTool(validate,add,existing){
   analysis.textContent=''
   reasons.replaceChildren()
   failures.open=false
-  $('documentBox').hidden=!importing
-  if(!importing)doc.value=''
+  $('documentBox').hidden=true
+  $('documentBox').open=false
+  doc.value=''
   submit.disabled=true
   retry.hidden=false
   retry.textContent=film?'重新验证':'自动验证'
@@ -76,7 +77,7 @@ function bindStationTool(validate,add,existing){
  async function verify(){
   const draft=preview()
   if(!draft)return
-  const automatic=!importing&&type.value==='detect'
+  const automatic=type.value==='detect'
   trial=new AbortController()
   const {signal}=trial
   retry.hidden=true
@@ -114,11 +115,8 @@ function bindStationTool(validate,add,existing){
      }
      if(signal.aborted||!tool.open)return
      verified=stationText(item)
-     if(!importing){
-      doc.value=verified
-      $('documentLabel').textContent='验证通过的 JSON'
-      $('documentBox').hidden=false
-     }
+     doc.value=verified
+     $('documentBox').hidden=false
      $('trialTitle').textContent=title
      analysis.textContent='已选用 · '+choice.label
      submit.disabled=false
@@ -165,9 +163,9 @@ function bindStationTool(validate,add,existing){
   showError('')
   resetTrial()
   choose.disabled=retry.disabled=true
-  if(!(importing?doc:address).value.trim())return
+  if(!address.value.trim())return
   try{
-   const item=parseStationDocument(importing?doc.value:stationText(generate()))
+   const item=parseStationDocument(stationText(generate()))
    validate(item)
    choose.disabled=retry.disabled=false
    return item
@@ -196,7 +194,6 @@ function bindStationTool(validate,add,existing){
   if(e.target!==sampleText)preview()
   else result.textContent=''
  }
- doc.oninput=preview
  $('tryRule').onclick=()=>{
   try{
    const item=generate()
@@ -215,39 +212,30 @@ function bindStationTool(validate,add,existing){
   mode(false)
   verify()
  })
- function mode(paste,searching=false){
+ function mode(searching,focus=false){
   github.stop()
-  if(importing)pasted=doc.value
-  importing=paste
-  $('generateMode').setAttribute('aria-pressed',String(!paste&&!searching))
-  $('importMode').setAttribute('aria-pressed',String(paste))
+  $('generateMode').setAttribute('aria-pressed',String(!searching))
   $('githubMode').setAttribute('aria-pressed',String(searching))
   $('githubSearch').hidden=$('githubLines').hidden=!searching
   if(!searching)$('githubLines').open=false
-  $('generatorFields').hidden=paste||searching
+  $('generatorFields').hidden=searching
   $('trialBox').hidden=choose.hidden=submit.hidden=searching
-  $('documentLabel').textContent=paste?'单站 JSON':'生成的 JSON'
-  doc.readOnly=!paste
-  doc.placeholder=paste?'粘贴一个站点的 JSON 配置':'填写接口后自动生成'
-  doc.value=paste?pasted:''
   if(searching){resetTrial();showError('')}
   else methodChanged()
   $('toolBody').scrollTop=0
-  if(!searching)(paste?doc:address).focus({preventScroll:true})
+  if(focus)address.focus({preventScroll:true})
  }
- $('generateMode').onclick=()=>{if($('generatorFields').hidden)mode(false)}
- $('importMode').onclick=()=>{if(!importing)mode(true)}
- $('githubMode').onclick=()=>{if($('githubSearch').hidden)mode(false,true)}
+ $('generateMode').onclick=()=>{if($('generatorFields').hidden)mode(false,true)}
+ $('githubMode').onclick=()=>{if($('githubSearch').hidden)mode(true)}
  $('openStationTool').onclick=()=>{
-  importing=false
   film=null
-  address.value=name.value=rules.value=sampleText.value=pasted=''
+  address.value=name.value=rules.value=sampleText.value=''
   body.value=JSON.stringify({url:'{url}'},null,2)
   type.value='detect'
   after.value=lastShared='json'
   $('advancedStation').open=$('rulePreview').open=false
+  mode(true)
   tool.showModal()
-  mode(false)
  }
  $('cancelTool').onclick=()=>tool.close()
  tool.oncancel=e=>{if(busy)e.preventDefault()}
@@ -256,7 +244,7 @@ function bindStationTool(validate,add,existing){
   github.clear()
   film=null
   resetTrial()
-  pasted=doc.value=address.value=sampleText.value=result.textContent=body.value=rules.value=''
+  doc.value=address.value=sampleText.value=result.textContent=body.value=rules.value=''
  }
  submit.onclick=async()=>{
   if(busy)return

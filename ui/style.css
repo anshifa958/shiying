@@ -246,7 +246,7 @@ button.history-item:hover strong{color:var(--mint)}
 @media(max-width:360px){#panel #stationTool .actions button{padding-inline:7px}}
 #toolTitle{font-size:18px}
 #toolBody{padding-block:14px}
-.tool-modes{display:grid;grid-template-columns:repeat(3,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
+.tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
 #panel #githubQuery{margin:0;min-width:0}
 #githubGo,#githubHits button{flex:none}
 #githubExamples{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
@@ -272,6 +272,7 @@ button.history-item:hover strong{color:var(--mint)}
 #ruleEditor,#rulePreview,#customAfter{margin-top:12px}
 #bodyEditor{margin-bottom:12px}
 #stationEditor textarea,#stationTool textarea{box-sizing:border-box;display:block;width:100%;resize:vertical;margin:6px 0;padding:10px;border:1px solid #364052;border-radius:9px;background:#202734;color:#ecf1fc;font:13px/1.5 monospace;outline-color:var(--accent)}
+#documentBox summary{cursor:pointer;font-size:13px;color:var(--accent);padding:5px 0}
 #toolDocument:read-only{color:#9af4dc;background:#10151c}
 #rulePreview summary{cursor:pointer;margin-bottom:8px;font-size:14px}
 #ruleResult{display:block;overflow-wrap:anywhere;font-size:13px;margin-top:6px;color:var(--accent)}
