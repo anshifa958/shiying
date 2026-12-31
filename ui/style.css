@@ -249,8 +249,7 @@ button.history-item:hover strong{color:var(--mint)}
 .tool-modes{display:grid;grid-template-columns:repeat(2,1fr);padding:4px;gap:4px;margin-bottom:14px;border-radius:12px;background:#0d1118}
 #panel #githubQuery{margin:0;min-width:0}
 #githubGo,#githubHits button{flex:none}
-#githubExamples{display:flex;gap:5px;flex-wrap:wrap;margin:10px 0}
-#panel #githubExamples button{font-size:12px;min-height:30px;padding:5px 8px;color:#a9c9ec}
+#panel #githubAuto{margin:10px 0 6px;width:100%;min-height:38px}
 #githubHits{padding:0;list-style:none;margin:8px 0 0}
 #githubHits li{border-top:1px solid var(--rule);padding:12px 0}
 #githubHits div{min-width:0;overflow-wrap:anywhere}

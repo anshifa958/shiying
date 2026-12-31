@@ -82,8 +82,9 @@ async function githubBlobMatches(text,file){
 }
 async function searchGithubStations(query,existing,allowHttp,signal,notify,read=request){
  const exact=/^[a-zA-Z0-9][\w-]*\/[a-zA-Z0-9_][\w.-]*$/
- const word=query.trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'')
- if(!exact.test(word)&&!/^[\w\u4e00-\u9fff .-]{1,72}$/.test(word))
+ const automatic=query===null
+ const word=(query??'').trim().replace(/^https:\/\/github\.com\//i,'').replace(/\/$/,'')
+ if(!automatic&&!exact.test(word)&&!/^[\w\u4e00-\u9fff .-]{1,72}$/.test(word))
   throw Error('请输入关键词或公开仓库名，例如 qist/tvbox。')
  if(/github_pat_|gh[pousr]_/i.test(word))throw Error('请勿输入访问令牌。')
  const unique=githubUnique(existing)
@@ -108,12 +109,17 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
   throw Error('加速线路未返回有效数据，请稍后重试或检测线路。')
  }
  const base='https://api.github.com/'
- const params=new URLSearchParams({q:word+' in:name,description',per_page:'10',sort:'stars'})
- const repos=exact.test(word)?[{full_name:word,default_branch:'HEAD'}]:
-  await load(base+'search/repositories?'+params,api,t=>{
+ const repos=new Map()
+ async function lookup(keyword){
+  const params=new URLSearchParams({q:keyword+' in:name,description',per_page:'10',sort:'stars'})
+  const found=await load(base+'search/repositories?'+params,api,t=>{
    const data=JSON.parse(t)
    if(Array.isArray(data.items)&&!data.message)return data.items.filter(r=>r&&!r.private).slice(0,6)
   })
+  for(const r of found){
+   if(typeof r.full_name==='string'&&exact.test(r.full_name))repos.set(r.full_name.toLowerCase(),r)
+  }
+ }
  const files=[]
  async function workers(items,n,run){
   const queue=[...items]
@@ -124,7 +130,12 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
    }
   }))
  }
- await workers(repos,3,async repo=>{
+ if(automatic){
+  repos.set('qist/tvbox',{full_name:'qist/tvbox',default_branch:'HEAD'})
+  await workers(['TVBox 配置','视频解析','解析接口'],3,lookup)
+ }else if(exact.test(word))repos.set(word,{full_name:word,default_branch:'HEAD'})
+ else await lookup(word)
+ await workers(repos.values(),3,async repo=>{
   const name=repo.full_name,branch=repo.default_branch
   if(typeof name!=='string'||!exact.test(name)||typeof branch!=='string'||!/^[\w.-]+$/.test(branch)||/^\.+$/.test(branch))return
   const tree=await load(base+'repos/'+name+'/git/trees/'+branch+'?recursive=1',api,t=>{
@@ -132,8 +143,10 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
    if(Array.isArray(data.tree))return data.tree
   })
   info.repos++
-  for(const file of githubFiles(tree).slice(0,exact.test(word)?16:5))files.push({name,branch,file})
+  const limit=exact.test(word)||(automatic&&name.toLowerCase()==='qist/tvbox')?16:5
+  for(const [rank,file] of githubFiles(tree).slice(0,limit).entries())files.push({name,branch,file,rank})
  })
+ files.sort((a,b)=>a.rank-b.rank)
  await workers(files,4,async({name,branch,file})=>{
   const url='https://raw.githubusercontent.com/'+name+'/'+branch+'/'+file.path.split('/').map(encodeURIComponent).join('/')
   const body=await load(url,raw,async t=>await githubBlobMatches(t,file)?t:null)
@@ -150,30 +163,36 @@ async function searchGithubStations(query,existing,allowHttp,signal,notify,read=
 }
 function bindGithubSearch(existing,select){
  const field=$('githubQuery'),go=$('githubGo'),hits=$('githubHits'),status=$('githubStatus')
- const help='通过加速线路搜索公开仓库，自动过滤已有站点和重复地址。点击试播将正常播放声音。'
+ const auto=$('githubAuto')
+ const help='自动搜索会合并多个关键词和仓库的结果，过滤已有站点和重复地址。'
  let active
- field.value='TVBox 配置'
+ function buttons(running){
+  go.disabled=!!running||!field.value.trim()
+  field.disabled=!!running
+  auto.textContent=running?'停止搜索':'自动搜索'
+ }
  function stop(note='已停止搜索'){
   if(!active)return
   active.abort()
   active=null
-  go.textContent='搜索'
+  buttons(false)
   status.textContent=note+'，保留 '+hits.childElementCount+' 个候选。'
  }
  function clear(){
   stop()
   hits.replaceChildren()
+  buttons(false)
   status.textContent=help
  }
  clear()
- async function start(){
+ async function start(automatic){
   if(active)return stop()
   clear()
   const controller=active=new AbortController()
   const {signal}=controller
-  const timer=setTimeout(()=>{if(active===controller)stop('搜索超时')},60000)
-  go.textContent='停止'
-  status.textContent='正在搜索公开仓库…'
+  const timer=setTimeout(()=>{if(active===controller)stop('搜索超时')},automatic?90000:60000)
+  buttons(true)
+  status.textContent=automatic?'正在自动搜索多个公开仓库…':'正在搜索公开仓库…'
   function render(info,item){
    if(signal.aborted)return
    if(item){
@@ -187,7 +206,7 @@ function bindGithubSearch(existing,select){
    status.textContent='已读 '+info.repos+' 个仓库、'+info.files+' 份文件 · 候选 '+info.found+' 个 · 已过滤 '+info.duplicates+' 条重复地址'
   }
   try{
-   const info=await searchGithubStations(field.value,existing(),$('githubHttp').checked,signal,render)
+   const info=await searchGithubStations(automatic?null:field.value,existing(),$('githubHttp').checked,signal,render)
    if(signal.aborted)return
    render(info)
    if(info.failed)status.textContent+=' · '+info.failed+' 项读取失败'
@@ -196,16 +215,14 @@ function bindGithubSearch(existing,select){
   }catch(e){if(!signal.aborted)status.textContent=e.message}
   finally{
    clearTimeout(timer)
-   if(active===controller){active=null;go.textContent='搜索'}
+   if(active===controller){active=null;buttons(false)}
   }
  }
- go.onclick=start
+ go.onclick=()=>start(false)
+ auto.onclick=()=>start(true)
  field.oninput=clear
- field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();stop();start()}}
- for(const button of $('githubExamples').children)button.onclick=()=>{
-  stop()
-  field.value=button.textContent
-  start()
+ field.onkeydown=e=>{
+  if(e.key==='Enter'&&!e.isComposing&&!go.disabled){e.preventDefault();start(false)}
  }
  return {stop,clear}
 }

@@ -56,6 +56,29 @@ test('11 条加速线路均可使用，文件与 GitHub 目录不匹配时切换
  assert.equal(off.found,0)
  assert.ok(calls.every(u=>u.startsWith('https://')))
 })
+test('自动搜索合并三个关键词和指定仓库，跨查询只读取同一个仓库一次',async()=>{
+ const terms=[],trees=[],hits=[]
+ const read=async url=>{
+  if(url.includes('/search/repositories?')){
+   const q=new URL(url).searchParams.get('q').split(' in:')[0]
+   terms.push(q)
+   if(q==='解析接口')throw Error('限流')
+   return JSON.stringify({items:[{full_name:'demo/config',default_branch:'main'}]})
+  }
+  if(url.includes('/git/trees/')){
+   trees.push(url)
+   return JSON.stringify({tree:[file]})
+  }
+  return body
+ }
+ const info=await api.searchGithubStations(null,[],true,new AbortController().signal,(i,r)=>{if(r)hits.push(r)},read)
+ assert.deepEqual(new Set(terms),new Set(['TVBox 配置','视频解析','解析接口']))
+ assert.equal(info.failed,1)
+ assert.equal(trees.length,2)
+ assert.ok(trees.some(u=>u.includes('/repos/qist/tvbox/')))
+ assert.equal(hits.length,1)
+ assert.equal(info.duplicates,1)
+})
 test('旧默认站和并行开关被移除，禁用状态和删除记录独立，支持全部禁用',()=>{
  const cfg=api.loadStations({parallel:false,prefix:endpoint,type:'json',removed:[api.presets[1]],disabled:[api.presets[0],endpoint]})
  Object.assign(api.config,cfg)

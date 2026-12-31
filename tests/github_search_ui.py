@@ -50,10 +50,16 @@ with sync_playwright() as w:
   assert not p.locator('#importMode').count()
   assert p.is_checked('#githubHttp') and p.locator('#githubResults li').count()==11
   p.evaluate("data=>Object.assign(window,data)",dict(tree=json.dumps(dict(tree=[entry])),fixture=text))
+  assert not p.locator('#githubExamples').count() and p.is_disabled('#githubGo')
+  p.fill('#githubQuery','TVBox 配置')
   p.click('#githubGo')
   p.wait_for_selector('#githubHits li')
   assert p.locator('#githubHits li').count()==1
   assert '3 条重复' in p.inner_text('#githubStatus')
+  p.click('#githubAuto')
+  p.wait_for_function("document.querySelector('#githubAuto').textContent==='自动搜索'")
+  assert p.locator('#githubHits li').count()==1
+  assert '2 个仓库' in p.inner_text('#githubStatus')
   assert p.evaluate("toolBody.scrollWidth<=toolBody.clientWidth")
   if os.getenv('UI_SHOTS'):p.screenshot(path=f'.work/search-{width}.png')
   p.evaluate("analyzeStation=async item=>[{item,label:'fixture'}];verifyStation=async()=> '640 × 360'")
