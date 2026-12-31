@@ -36,6 +36,12 @@ p{margin:15px 0}
 .screen{position:relative;background:#080b12;border-radius:16px;overflow:hidden}
 video{display:block;width:100%;height:min(54vw,62vh);background:black}
 #message:not(:empty){position:absolute;inset:0;display:grid;place-items:center;background:#10182a;color:#dae2ff;padding:20px;text-align:center}
+#message.loading:not(:empty){inset:50% auto auto 50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:90%;padding:13px 19px;border-radius:16px;background:#080e18d9;color:#fff;box-shadow:0 3px 20px #0003;font-size:clamp(14px,2cqw,17px);line-height:1.5;font-weight:500;text-align:left;animation:playerFade .15s .18s backwards}
+#message.loading::before{content:"";flex:none;width:1.45em;height:1.45em;border:3px solid #ffffff38;border-top-color:var(--mint);border-right-color:var(--mint);border-radius:50%;animation:playerSpin .85s linear infinite}
+#message.loading span{color:var(--mint);font-size:.88em;white-space:nowrap;font-variant-numeric:tabular-nums}
+@keyframes playerSpin{to{transform:rotate(1turn)}}
+@keyframes playerFade{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){#message.loading::before{animation:none}}
 #info{margin:12px 0;padding:18px}
 .flex{justify-content:space-between}
 .flex h2,dialog h2{margin:0;overflow-wrap:anywhere}

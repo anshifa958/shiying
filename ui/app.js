@@ -155,8 +155,9 @@ function clearPlayer(){
  watchHistory.detach()
  playerToken++
  clearTimeout(waitTimer)
+ playerMessage()
  const v=$('video')
- v.onerror=v.onplaying=v.onloadedmetadata=v.onwaiting=v.ontimeupdate=v.onended=null
+ v.onerror=v.onplay=v.onplaying=v.onloadedmetadata=v.onwaiting=v.ontimeupdate=v.onended=v.onpause=null
  hls?.destroy();hls=null
  v.pause();v.removeAttribute('src');v.load()
 }
@@ -254,34 +255,90 @@ window.noHistory=home
 function fail(s){
  casting?.disconnect()
  clearTimeout(waitTimer)
- $('message').textContent=s
+ playerMessage(s,false)
  $('hint').textContent='可重新检测，或在设置中更换解析接口。'
 }
-function play(url,resume,onFail,duration){
+function play(url,resume,onFail,duration,{switching=false,hasBackup=()=>false}={}){
  if(casting?.active())return casting.replace(url,resume,duration)
  clearPlayer()
  const token=playerToken,v=$('video')
- $('message').textContent=resume?'正在切换线路…':'正在缓冲…'
+ let started=false,waiting=false,position=0
  function error(reason){if(token===playerToken)onFail(reason)}
- const watch=()=>{clearTimeout(waitTimer);waitTimer=setTimeout(()=>error(Error('超时')),16000)}
- watch()
+ function idle(){
+  clearTimeout(waitTimer)
+  waiting=false
+  playerMessage()
+ }
+ function wait(since=performance.now(),stuck=false){
+  if(waiting)return
+  waiting=true
+  clearTimeout(waitTimer)
+  position=v.currentTime
+  playerMessage(!started&&switching?'正在切换线路':stuck?'播放卡顿':'正在缓冲')
+  const countdown=el('span')
+  countdown.setAttribute('aria-hidden','true')
+  $('message').append(countdown)
+  function tick(){
+   if(token!==playerToken||!waiting||casting?.active())return
+   if(started){
+    if(v.paused||v.ended)return idle()
+    if(!v.seeking&&v.readyState>=3&&v.currentTime!==position)return advance()
+   }
+   // Probes can finish mid-buffer. Keep the original start time if one succeeds.
+   const backup=started&&hasBackup()
+   const left=(backup?8000:16000)-(performance.now()-since)
+   if(left<=0)return error(Error('超时'))
+   countdown.textContent=Math.ceil(left/1000)+(backup?' 秒后切线':' 秒后超时')
+   waitTimer=setTimeout(tick,Math.min(left,1000))
+  }
+  tick()
+ }
+ function playingNow(){
+  return token===playerToken&&!v.paused&&!v.ended&&!casting?.active()
+ }
+ // Some WebViews stop advancing without dispatching waiting. Check the clock
+ // before showing a hint; a missing timeupdate alone must not fail a route.
+ function checkProgress(since){
+  if(!playingNow())return
+  if(v.currentTime===position)wait(since,v.readyState>=3&&!v.seeking)
+  else advance()
+ }
+ function advance(){
+  if(waiting)idle()
+  position=v.currentTime
+  clearTimeout(waitTimer)
+  waitTimer=setTimeout(checkProgress,1500,performance.now())
+ }
+ wait()
+ v.onwaiting=()=>{if(playingNow())wait()}
+ v.onplay=()=>{
+  // A queued pause from the old source can arrive while HLS loads its manifest.
+  v.onpause=()=>{if(token===playerToken&&v.paused)idle()}
+  if(playingNow())wait()
+ }
+ v.ontimeupdate=()=>{
+  if(started&&playingNow()&&!v.seeking&&v.readyState>=3&&v.currentTime!==position)advance()
+ }
  v.onplaying=()=>{
-  if(token!==playerToken)return
-  clearTimeout(waitTimer);$('message').textContent=''
+  if(!playingNow())return
+  started=true
+  advance()
   watchHistory.playing()
   casting?.ready(url)
   if(!casting?.active())v.onended=()=>{
-   if(token===playerToken&&v.ended&&!casting?.active())autoAdvance(false)
+   if(token===playerToken&&v.ended&&!casting?.active()){
+    idle()
+    autoAdvance(false)
+   }
   }
  }
- v.onwaiting=()=>{if(!v.paused&&!v.ended)watch()}
  v.onloadedmetadata=()=>{if(resume>0&&v.duration>resume)v.currentTime=resume}
  v.onerror=error
  function begin(){
   if(token!==playerToken)return
   v.play().catch(e=>{
    if(token!==playerToken||e.name==='AbortError')return
-   if(e.name==='NotAllowedError'){clearTimeout(waitTimer);$('message').textContent='';$('hint').textContent+=' · 点击画面开始播放'}
+   if(e.name==='NotAllowedError'){idle();$('hint').textContent+=' · 点击画面开始播放'}
    else error()
   })
  }
@@ -324,7 +381,7 @@ async function resolveVideo(change={}){
  if(change.episode!=null)requestedEpisode=change.episode
  view('player')
  $('title').textContent=nameHint||'正在解析'
- $('message').textContent=lastRoute?'正在检测上一集的原线路…':'正在优先检测 1080P 和 4K 线路…'
+ playerMessage(lastRoute?'正在检测上一集的原线路…':'正在优先检测 1080P 和 4K 线路…')
  $('hint').textContent=lastRoute?'原线路可用时直接播放，不可用时再检测高清备用线路':qualityHint
  $('groups').replaceChildren()
  $('routes').scrollTop=0

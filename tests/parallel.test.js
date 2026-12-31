@@ -6,7 +6,7 @@ const code=require('./stationFixture')+['core','resolverRules','resolverPost','r
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 function session(config,options={}){
  const controller=new AbortController()
- const calls=[],probes=[],plays=[],errors=[],resumes=[],failures=[]
+ const calls=[],probes=[],plays=[],errors=[],resumes=[],switches=[],failures=[]
  const el=(tag,textContent)=>({textContent,children:[],append(...items){this.children.push(...items)},
   removeChild(item){this.children.splice(this.children.indexOf(item),1)},
   insertBefore(item,before){
@@ -19,12 +19,12 @@ function session(config,options={}){
  const context=vm.createContext({config,el,$,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,performance,
   request:url=>new Promise(resolve=>calls.push({url,resolve})),
   readMediaPage:url=>context.request(url),series:[],selected:0,nameHint:'示例',data:{},controls(){},
-  play(url,resume,fail){plays.push(url);errors.push(fail);resumes.push(resume)},clearPlayer(){},fail(message){failures.push(message)},probe:(url,signal)=>new Promise((resolve,reject)=>probes.push({url,signal,resolve,reject}))})
+  play(url,resume,fail,duration,options){plays.push(url);errors.push(fail);resumes.push(resume);switches.push(options)},clearPlayer(){},fail(message){failures.push(message)},probe:(url,signal)=>new Promise((resolve,reject)=>probes.push({url,signal,resolve,reject}))})
  const api=vm.runInContext(code+'\nlxRequest=async({page})=>({d:await request(page)});firstFrame=probe;({makeSession,presets,initial,sample})',context)
  if(options.onlyFirst)config.disabled=api.presets.slice(1)
  if(options.none)config.disabled=api.presets.slice()
  const setLimit=api.makeSession({signal:controller.signal,url:api.sample,title:'示例',ep:1,cache:new Map(),...options})
- return {calls,probes,plays,errors,resumes,failures,$,setLimit,abort:()=>controller.abort(),presets:api.presets}
+ return {calls,probes,plays,errors,resumes,switches,failures,$,setLimit,abort:()=>controller.abort(),presets:api.presets}
 }
 test('并发档位在全站共享，未设置和无效值默认使用十条',async()=>{
  const custom=Array.from({length:40},(_,i)=>({prefix:'https://station'+i+'.example/?url=',type:'json'}))
@@ -121,6 +121,8 @@ test('所有站和线路都失败后才复测，同一地址重新测首帧并�
  await tick()
  assert.deepEqual(s.plays,[url])
  assert.deepEqual(s.resumes,[87])
+ assert.equal(s.switches[0].switching,false)
+ assert.equal(s.switches[0].hasBackup(),false)
  assert.equal(s.failures.length,0)
  assert.doesNotMatch(s.$('progress').textContent,/自动复测/)
 })
@@ -318,9 +320,11 @@ test('1080P 通过后继续补位，五秒内 4K 通过立即播放并中止其�
  assert.ok(s.probes[4].signal.aborted)
  assert.match(s.$('progress').textContent,/已找到 4K，检测完成/)
  s.$('video').currentTime=15
+ assert.equal(s.switches[0].hasBackup(),true)
  s.errors[0]()
  assert.deepEqual(s.plays,[s.probes[2].url,s.probes[0].url])
  assert.equal(s.resumes[1],15)
+ assert.deepEqual(s.switches.map(o=>o.switching),[false,true])
  s.probes[3].resolve({width:3840,height:2160,duration:1200})
  await tick()
  assert.equal(s.plays.length,2)
@@ -553,7 +557,11 @@ test('站点和首帧超时不展示，单线超时保留同站其他线路，�
  await tick()
  s.probes.at(-1).resolve({height:720,width:1280,duration:1200})
  await tick()
+ assert.equal(s.switches[0].hasBackup(),true)
  s.errors[0](Error('超时'))
+ assert.equal(s.resumes[1],0)
+ assert.equal(s.switches[1].switching,true)
+ assert.equal(s.switches[1].hasBackup(),false)
  assert.equal(list.length,1)
  assert.match(s.plays.at(-1),/d.mp4$/)
  assert.ok(s.$('progress').textContent.startsWith('1 / '+s.presets.length+' 站有结果'))

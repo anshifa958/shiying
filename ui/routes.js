@@ -188,6 +188,11 @@ function probePriority(profile,id,name,primary){
  if(hdStation(profile))return primary?3:2
  return primary?1:0
 }
+function playerMessage(text='',loading=true){
+ const message=$('message')
+ message.classList.toggle('loading',!!text&&loading)
+ message.textContent=text
+}
 function makeSession(ctx){
  const {signal}=ctx
  const providers=stationConfig()
@@ -195,7 +200,7 @@ function makeSession(ctx){
  const platform=http(ctx.url)?.hostname
  const preferred=providers.find(s=>s.prefix===ctx.preferred?.prefix)
  for(const s of providers)s.profile=stationProfile(s,platform)
- let tryingOriginal=!!preferred,retest=false
+ let tryingOriginal=!!preferred,retest=false,routeStarted=false
  const unfinished=new Set(providers)
  const failed=[]
  let detection,probeQueue,limit=validProbeLimit(config.probeLimit)
@@ -246,7 +251,7 @@ function makeSession(ctx){
   groupList.replaceChildren()
   for(const station of providers)unfinished.add(station)
   tryingOriginal=!!preferred
-  $('message').textContent='未找到可播放的线路，正在自动复测…'
+  playerMessage('未找到可播放的线路，正在自动复测…')
   startDetection()
   refresh()
  }
@@ -259,7 +264,7 @@ function makeSession(ctx){
     tryingOriginal=false
     if(original?.state==='ok')return choose(original)
     detection.abort()
-    $('message').textContent='原线路不可用，正在检测高清备用线路…'
+    playerMessage('原线路不可用，正在检测高清备用线路…')
     $('hint').textContent=qualityHint
     startDetection()
    }
@@ -301,7 +306,7 @@ function makeSession(ctx){
    else fail('自动复测后仍未找到可播放的线路，请重新检测或更换影片')
   }else if(count&&selectionTimer===null){
    waitingForHD=quality===0
-   $('message').textContent=waitingForHD?'正在寻找 1080P 或 4K，最多等待 8 秒…':'已找到高清线路，正在检测 4K，最多等待 5 秒…'
+   playerMessage(waitingForHD?'正在寻找 1080P 或 4K，最多等待 8 秒…':'已找到高清线路，正在检测 4K，最多等待 5 秒…')
    selectionTimer=setTimeout(selectBest,waitingForHD?hdWaitMs:uhdWaitMs)
   }
  }
@@ -341,6 +346,10 @@ function makeSession(ctx){
   refresh()
   probeQueue.release()
   const resume=position>0&&position<r.meta.duration-2?position:0
+  // A first play can resume from history, and a failed route may never have advanced.
+  const switching=routeStarted
+  routeStarted=true
+  const hasBackup=()=>routes.some(other=>other.state==='ok'&&other.stream!==r.stream)
   play(r.stream,resume,()=>{
    if(signal.aborted||active!==r)return
    position=$('video').currentTime||position
@@ -354,11 +363,11 @@ function makeSession(ctx){
    const other=bestRoute(routes)
    if(other)choose(other)
    else{
-    $('message').textContent='当前线路播放失败，正在寻找备用线路…'
+    playerMessage('当前线路播放失败，正在寻找备用线路…')
     $('hint').textContent=qualityHint
    }
    refresh()
-  },r.meta.duration)
+  },r.meta.duration,{switching,hasBackup})
  }
  function addRoute(g,line,primary){
   const button=el('button'),status=el('small')

@@ -95,6 +95,7 @@ function bindCast(){
   // A notification stop, failed connection or takeover must never start phone audio.
   const button=el('button','在手机上继续播放','primary')
   button.onclick=resume
+  playerMessage()
   $('message').replaceChildren(button)
   button.style.pointerEvents='auto'
  }
